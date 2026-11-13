@@ -438,7 +438,9 @@ function Welcome({ onSelect }: { onSelect: (l: LangCode) => void }) {
               <span lang={code} className="text-3xl font-extrabold leading-normal">
                 {LANGUAGES[code].name}
               </span>
-              <span className="text-lg font-semibold text-muted-foreground">{LANGUAGES[code].englishName}</span>
+              {LANGUAGES[code].englishName !== LANGUAGES[code].name && (
+                <span className="text-lg font-semibold text-muted-foreground">{LANGUAGES[code].englishName}</span>
+              )}
             </span>
           </button>
         ))}
