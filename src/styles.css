@@ -157,6 +157,7 @@
   }
 
   :lang(te) {
+    line-height: 1.6;
     font-family: "Baloo Tammudu 2", "Baloo 2", system-ui, sans-serif;
   }
   :lang(ta) {

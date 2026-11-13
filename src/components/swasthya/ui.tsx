@@ -35,7 +35,7 @@ export function BigButton({ icon, label, sublabel, tone, size, className, ...res
       <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-background/25 [&_svg]:size-7">
         {icon}
       </span>
-      <span className="flex flex-col leading-tight">
+      <span className="flex flex-col leading-normal">
         <span>{label}</span>
         {sublabel ? <span className="text-sm font-semibold opacity-75" lang="en">{sublabel}</span> : null}
       </span>

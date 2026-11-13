@@ -236,7 +236,7 @@ export function VoiceApp() {
   const t = lang ? LANGUAGES[lang] : null;
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-8 pt-5" lang={lang ?? "en"}>
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-28 pt-5" lang={lang ?? "en"}>
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2" lang="en">
           <span className="flex size-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
@@ -419,8 +419,8 @@ function Welcome({ onSelect }: { onSelect: (l: LangCode) => void }) {
             >
               {LANG_GLYPH[code]}
             </span>
-            <span className="flex flex-col">
-              <span lang={code} className="text-3xl font-extrabold leading-tight">
+            <span className="flex flex-col justify-center">
+              <span lang={code} className="text-3xl font-extrabold leading-normal">
                 {LANGUAGES[code].name}
               </span>
               <span className="text-lg font-semibold text-muted-foreground">{LANGUAGES[code].englishName}</span>
