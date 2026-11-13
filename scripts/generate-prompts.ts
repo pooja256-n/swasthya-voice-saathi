@@ -7,11 +7,11 @@ import { LANGUAGES, LANG_ORDER, SPOKEN_PROMPT_KEYS, WELCOME_EN } from "../src/li
 import { speechPayload } from "../src/lib/speech-style";
 
 const jobs: { lang: string; key: string; text: string; style: string }[] = [
-  { lang: "en", key: "welcome", text: WELCOME_EN, style: "Indian English" },
+  { lang: "en", key: "welcome", text: WELCOME_EN, style: LANGUAGES.en.speechLanguage },
 ];
 for (const lang of LANG_ORDER) {
   for (const key of SPOKEN_PROMPT_KEYS) {
-    jobs.push({ lang, key, text: LANGUAGES[lang][key], style: LANGUAGES[lang].englishName });
+    jobs.push({ lang, key, text: LANGUAGES[lang][key], style: LANGUAGES[lang].speechLanguage });
   }
 }
 
