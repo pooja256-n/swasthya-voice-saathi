@@ -21,7 +21,7 @@ export const HEALTH_ANSWER_SCHEMA = {
 } as const;
 
 export function parseHealthAnswer(raw: string): HealthAnswer {
-  const parsed = JSON.parse(raw) as Record<string, unknown>;
+  const parsed = JSON.parse(raw) as { status?: unknown; answer?: unknown; urgency?: unknown; urgent?: unknown };
   const status =
     parsed.status === "unclear" || parsed.status === "not_health" ? parsed.status : "ok";
   const urgency: Urgency =
