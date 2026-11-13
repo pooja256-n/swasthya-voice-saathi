@@ -381,7 +381,7 @@ export function VoiceApp() {
         <button
           type="button"
           onClick={() => getPlayer().stop()}
-          className="fixed bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full bg-foreground px-5 py-3 text-lg font-bold text-background shadow-soft"
+          className="fixed bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full bg-foreground px-5 py-3 text-lg font-bold text-background shadow-soft"
         >
           <SpeakingWave />
           {t.speaking}

@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- All shown/spoken words live in `src/lib/languages.ts`; fixed spoken prompts are pre-recorded MP3s in `public/audio/<lang>/` — after changing a prompt's text, re-run `bun run scripts/generate-prompts.ts --force` so audio matches text (instant playback on slow networks).
+- Voice pipeline: browser MediaRecorder -> server fn transcription; answers and live speech via AI Gateway server fns in `src/lib/voice.functions.ts` (SDK calls only in `voice.server.ts`). Keeps keys server-side and works on browsers without built-in speech recognition.
+- One shared audio element (`src/lib/audio-player.ts`) unlocked on first tap, so phone browsers allow later async playback.
