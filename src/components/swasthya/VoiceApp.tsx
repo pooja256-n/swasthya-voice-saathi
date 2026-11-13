@@ -10,13 +10,16 @@ import {
   Phone,
   RotateCcw,
   Siren,
+  Stethoscope,
   Volume2,
   VolumeX,
   WifiOff,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { base64ToObjectUrl, getPlayer, type SpeechItem } from "@/lib/audio-player";
+import { showsEmergencyCall, type Urgency } from "@/lib/health-answer";
 import {
+  EMERGENCY_NUMBERS,
   LANGUAGES,
   LANG_ORDER,
   WELCOME_EN,
@@ -33,7 +36,7 @@ type NoticeKind = "noise" | "unclear" | "noSpeech" | "micError" | "netError";
 
 interface Answer {
   text: string;
-  urgent: boolean;
+  urgency: Urgency;
 }
 
 const NOTICE_ICON: Record<NoticeKind, typeof Ear> = {
@@ -44,7 +47,7 @@ const NOTICE_ICON: Record<NoticeKind, typeof Ear> = {
   netError: WifiOff,
 };
 
-const LANG_GLYPH: Record<LangCode, string> = { te: "తె", hi: "हि", ta: "த" };
+const LANG_GLYPH: Record<LangCode, string> = { te: "తె", hi: "हि", ta: "த", en: "En" };
 
 export function VoiceApp() {
   const [step, setStep] = useState<Step>("welcome");
@@ -190,7 +193,7 @@ export function VoiceApp() {
         showNotice(l, "unclear");
         return;
       }
-      const a = { text: res.data.answer, urgent: res.data.urgent };
+      const a = { text: res.data.answer, urgency: res.data.urgency };
       setAnswer(a);
       setStep("answer");
       answerAudio.current = liveSpeech(a.text, l);
@@ -234,6 +237,8 @@ export function VoiceApp() {
   };
 
   const t = lang ? LANGUAGES[lang] : null;
+  // English hints under each button; not needed when the app is already in English.
+  const sub = (english: string) => (lang === "en" ? undefined : english);
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-28 pt-5" lang={lang ?? "en"}>
@@ -299,12 +304,12 @@ export function VoiceApp() {
           </button>
           <h1 className="text-center text-3xl font-extrabold">{t.isCorrect}</h1>
           <div className="flex flex-col gap-4">
-            <BigButton tone="yes" icon={<Check strokeWidth={3} />} label={t.yes} sublabel="Yes" onClick={confirmYes} />
+            <BigButton tone="yes" icon={<Check strokeWidth={3} />} label={t.yes} sublabel={sub("Yes")} onClick={confirmYes} />
             <BigButton
               tone="again"
               icon={<Mic strokeWidth={2.5} />}
               label={t.speakAgain}
-              sublabel="Speak Again"
+              sublabel={sub("Speak Again")}
               onClick={listen}
             />
           </div>
@@ -323,18 +328,28 @@ export function VoiceApp() {
 
       {t && answer && step === "answer" && (
         <section className="flex flex-1 flex-col gap-5 py-6 animate-rise">
-          {answer.urgent && (
+          {showsEmergencyCall(answer) && (
             <div className="flex flex-col gap-3 rounded-3xl bg-urgent-soft p-5" role="alert">
               <div className="flex items-center gap-3 text-urgent">
                 <Siren className="size-9 shrink-0" />
                 <span className="text-2xl font-extrabold">{t.urgent}</span>
               </div>
-              <a
-                href="tel:108"
-                className="flex min-h-16 items-center justify-center gap-3 rounded-2xl bg-urgent text-2xl font-extrabold text-urgent-foreground"
-              >
-                <Phone className="size-7" /> {t.call108}
-              </a>
+              {EMERGENCY_NUMBERS.map((num) => (
+                <a
+                  key={num}
+                  href={`tel:${num}`}
+                  className="flex min-h-16 items-center justify-center gap-3 rounded-2xl bg-urgent px-4 text-center text-2xl font-extrabold text-urgent-foreground"
+                >
+                  <Phone className="size-7 shrink-0" /> {num === "112" ? t.call112 : t.call108}
+                </a>
+              ))}
+            </div>
+          )}
+
+          {answer.urgency === "see_doctor" && (
+            <div className="flex items-center gap-3 rounded-3xl bg-notice p-5 text-notice-foreground" role="status">
+              <Stethoscope className="size-9 shrink-0" />
+              <span className="text-2xl font-extrabold">{t.seeDoctor}</span>
             </div>
           )}
 
@@ -359,10 +374,10 @@ export function VoiceApp() {
               tone="yes"
               icon={<Mic strokeWidth={2.5} />}
               label={t.askAnother}
-              sublabel="Ask Another Question"
+              sublabel={sub("Ask Another Question")}
               onClick={askAnother}
             />
-            <BigButton tone="neutral" size="md" icon={<LogOut />} label={t.exit} sublabel="Exit" onClick={exit} />
+            <BigButton tone="neutral" size="md" icon={<LogOut />} label={t.exit} sublabel={sub("Exit")} onClick={exit} />
           </div>
         </section>
       )}
@@ -373,7 +388,7 @@ export function VoiceApp() {
             <HeartPulse className="size-20" />
           </span>
           <h1 className="text-3xl font-extrabold leading-snug">{t.goodbye}</h1>
-          <BigButton tone="neutral" icon={<RotateCcw />} label={t.startAgain} sublabel="Start again" onClick={backToLanguages} />
+          <BigButton tone="neutral" icon={<RotateCcw />} label={t.startAgain} sublabel={sub("Start again")} onClick={backToLanguages} />
         </section>
       )}
 
@@ -423,7 +438,9 @@ function Welcome({ onSelect }: { onSelect: (l: LangCode) => void }) {
               <span lang={code} className="text-3xl font-extrabold leading-normal">
                 {LANGUAGES[code].name}
               </span>
-              <span className="text-lg font-semibold text-muted-foreground">{LANGUAGES[code].englishName}</span>
+              {LANGUAGES[code].englishName !== LANGUAGES[code].name && (
+                <span className="text-lg font-semibold text-muted-foreground">{LANGUAGES[code].englishName}</span>
+              )}
             </span>
           </button>
         ))}

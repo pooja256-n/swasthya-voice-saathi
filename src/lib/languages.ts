@@ -1,13 +1,19 @@
 // All words the app shows or speaks, per language. Spoken prompts listed in
 // SPOKEN_PROMPT_KEYS are pre-recorded into /public/audio by scripts/generate-prompts.ts.
 
-export type LangCode = "te" | "hi" | "ta";
+export type LangCode = "te" | "hi" | "ta" | "en";
 
 export const WELCOME_EN = "Welcome to Swasthya Voice. Please select your language.";
 
 export interface LanguageStrings {
   name: string;
   englishName: string;
+  /** How the voice should sound when speaking this language. */
+  speechLanguage: string;
+  /** Language and script the health answer must be written in. */
+  replyLanguage: string;
+  /** Language code for speech recognition. */
+  sttCode: string;
   bcp47: string;
   accentHint: string;
   selected: string;
@@ -31,7 +37,9 @@ export interface LanguageStrings {
   micError: string;
   netError: string;
   urgent: string;
+  seeDoctor: string;
   call108: string;
+  call112: string;
   playAgain: string;
   changeLanguage: string;
   disclaimer: string;
@@ -64,6 +72,9 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
   te: {
     name: "తెలుగు",
     englishName: "Telugu",
+    speechLanguage: "Telugu",
+    replyLanguage: "Telugu, written in Telugu script",
+    sttCode: "te",
     bcp47: "te-IN",
     accentHint:
       "The speaker talks Telugu with a Telangana or Andhra (Coastal / Rayalaseema) accent and may mix in English words.",
@@ -90,7 +101,9 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     netError:
       "ఇంటర్నెట్ సమస్య ఉంది. దయచేసి మీ ఇంటర్నెట్ కనెక్షన్ చూసి మళ్ళీ ప్రయత్నించండి.",
     urgent: "వెంటనే డాక్టర్‌ను కలవండి",
-    call108: "108 కి కాల్ చేయండి",
+    seeDoctor: "ఈరోజే డాక్టర్‌ను కలవండి",
+    call108: "108 అంబులెన్స్‌కు కాల్ చేయండి",
+    call112: "112 అత్యవసర నంబర్‌కు కాల్ చేయండి",
     playAgain: "మళ్ళీ వినండి",
     changeLanguage: "భాష మార్చండి",
     disclaimer: "ఇది సాధారణ సమాచారం మాత్రమే. డాక్టర్ సలహాకు బదులు కాదు.",
@@ -104,6 +117,9 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
   hi: {
     name: "हिन्दी",
     englishName: "Hindi",
+    speechLanguage: "Hindi",
+    replyLanguage: "Hindi, written in Devanagari script",
+    sttCode: "hi",
     bcp47: "hi-IN",
     accentHint:
       "The speaker talks Hindi with a regional Indian accent (for example Bihari, Rajasthani, Haryanvi, Bundeli, Awadhi, Marathi-influenced) and may mix in English words.",
@@ -129,7 +145,9 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     micError: "माइक काम नहीं कर रहा। कृपया माइक की अनुमति दीजिए और फिर से कोशिश कीजिए।",
     netError: "इंटरनेट में समस्या है। कृपया अपना इंटरनेट कनेक्शन देखिए और फिर से कोशिश कीजिए।",
     urgent: "तुरंत डॉक्टर के पास जाइए",
-    call108: "108 पर कॉल करें",
+    seeDoctor: "आज ही डॉक्टर को दिखाइए",
+    call108: "108 एम्बुलेंस को कॉल करें",
+    call112: "112 आपातकालीन नंबर पर कॉल करें",
     playAgain: "फिर से सुनिए",
     changeLanguage: "भाषा बदलें",
     disclaimer: "यह सिर्फ़ सामान्य जानकारी है। यह डॉक्टर की सलाह की जगह नहीं है।",
@@ -143,6 +161,9 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
   ta: {
     name: "தமிழ்",
     englishName: "Tamil",
+    speechLanguage: "Tamil",
+    replyLanguage: "Tamil, written in Tamil script",
+    sttCode: "ta",
     bcp47: "ta-IN",
     accentHint:
       "The speaker talks Tamil with a regional accent (for example Chennai, Kongu / Coimbatore, Madurai, Tirunelveli) and may mix in English words.",
@@ -169,7 +190,9 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     netError:
       "இணைய இணைப்பில் பிரச்சனை உள்ளது. உங்கள் இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
     urgent: "உடனே மருத்துவரைப் பாருங்கள்",
-    call108: "108-ஐ அழைக்கவும்",
+    seeDoctor: "இன்றே மருத்துவரைப் பாருங்கள்",
+    call108: "108 ஆம்புலன்ஸை அழைக்கவும்",
+    call112: "112 அவசர எண்ணை அழைக்கவும்",
     playAgain: "மீண்டும் கேளுங்கள்",
     changeLanguage: "மொழியை மாற்றவும்",
     disclaimer: "இது பொதுவான தகவல் மட்டுமே. மருத்துவரின் ஆலோசனைக்கு மாற்று அல்ல.",
@@ -180,14 +203,61 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     speaking: "பேசுகிறேன்...",
     stop: "நிறுத்து",
   },
+  en: {
+    name: "English",
+    englishName: "English",
+    speechLanguage: "Indian English",
+    replyLanguage: "simple Indian English, written in English (Latin) letters",
+    sttCode: "en",
+    bcp47: "en-IN",
+    accentHint:
+      "The speaker talks Indian English with a regional Indian accent and may freely mix in Hindi, Telugu, Tamil or other Indian-language words (for example Hinglish like 'mujhe fever hai since two days').",
+    selected: "You have chosen English.",
+    askPrompt: "Tap the microphone button and ask your health question.",
+    askTitle: "Tap the mic and say your health question",
+    listening: "Listening...",
+    tapToStop: "Tap to stop",
+    processing: "Understanding...",
+    understood: "This is what I understood.",
+    isCorrect: "Is this correct?",
+    yes: "Yes",
+    speakAgain: "Speak again",
+    thinking: "Please wait a moment. I am finding the answer.",
+    askAnother: "Ask another question",
+    exit: "Exit",
+    anotherPrompt: "Would you like to ask another question?",
+    goodbye: "Thank you. Please take care of your health.",
+    noise:
+      "Sorry, I cannot hear you clearly. Please move to a quieter place and try again.",
+    unclear: "Sorry, I did not understand properly. Please say it again slowly.",
+    noSpeech: "I could not hear anything. Please tap the microphone and speak again.",
+    micError: "The microphone is not working. Please allow microphone permission and try again.",
+    netError: "There is an internet problem. Please check your internet connection and try again.",
+    urgent: "Get medical help right now",
+    seeDoctor: "See a doctor today",
+    call108: "Call 108 Ambulance",
+    call112: "Call 112 Emergency",
+    playAgain: "Listen again",
+    changeLanguage: "Change language",
+    disclaimer: "This is general information only. It does not replace a doctor's advice.",
+    youAsked: "Your question",
+    answerLabel: "Answer",
+    startAgain: "Start again",
+    tryAgain: "Try again",
+    speaking: "Speaking...",
+    stop: "Stop",
+  },
 };
 
-export const LANG_ORDER: LangCode[] = ["te", "hi", "ta"];
+/** Life-threatening emergency numbers in India: 112 (all emergencies) and 108 (ambulance). */
+export const EMERGENCY_NUMBERS = ["112", "108"] as const;
+
+export const LANG_ORDER: LangCode[] = ["te", "hi", "ta", "en"];
 
 export function isLangCode(value: unknown): value is LangCode {
-  return value === "te" || value === "hi" || value === "ta";
+  return value === "te" || value === "hi" || value === "ta" || value === "en";
 }
 
-export function promptAudioUrl(lang: LangCode | "en", key: string): string {
+export function promptAudioUrl(lang: LangCode, key: string): string {
   return `/audio/${lang}/${key}.mp3`;
 }

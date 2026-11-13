@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { answerQuestion, synthesize, toServiceError, transcribe } from "./voice.server";
 
-const lang = z.enum(["te", "hi", "ta"]);
+const lang = z.enum(["te", "hi", "ta", "en"]);
 
 export type ServiceResult<T> = { ok: true; data: T } | { ok: false; error: "network" | "busy" | "unknown" };
 

@@ -95,7 +95,7 @@ class AudioPlayer {
       if (!voice && voices.length > 0) return resolve();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = bcp47;
-      u.rate = 0.9;
+      u.rate = 1;
       if (voice) u.voice = voice;
       u.onend = () => resolve();
       u.onerror = () => resolve();
@@ -108,7 +108,7 @@ class AudioPlayer {
    * Plays items in order. Each item is a prompt key (pre-recorded), or a promise of an audio URL
    * for live speech, with text for a device-voice fallback. Returns when finished or cancelled.
    */
-  async sequence(lang: LangCode | "en", items: SpeechItem[]) {
+  async sequence(lang: LangCode, items: SpeechItem[]) {
     this.stop();
     const gen = this.generation;
     this.emit(true);
@@ -123,8 +123,7 @@ class AudioPlayer {
       }
       if (gen !== this.generation) return;
       if (src) await this.playUrl(src, gen);
-      else if (lang !== "en") await this.speakFallback(item.text, LANGUAGES[lang].bcp47, gen);
-      else await this.speakFallback(item.text, "en-IN", gen);
+      else await this.speakFallback(item.text, LANGUAGES[lang].bcp47, gen);
     }
     if (gen === this.generation) this.emit(false);
   }

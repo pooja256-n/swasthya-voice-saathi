@@ -26,7 +26,7 @@ const bigButton = cva(
 interface BigButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof bigButton> {
   icon: ReactNode;
   label: string;
-  sublabel?: string;
+  sublabel?: string | undefined;
 }
 
 export function BigButton({ icon, label, sublabel, tone, size, className, ...rest }: BigButtonProps) {

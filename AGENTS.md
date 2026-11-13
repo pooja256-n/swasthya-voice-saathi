@@ -33,3 +33,5 @@ use the editor.
 - All shown/spoken words live in `src/lib/languages.ts`; fixed spoken prompts are pre-recorded MP3s in `public/audio/<lang>/` — after changing a prompt's text, re-run `bun run scripts/generate-prompts.ts --force` so audio matches text (instant playback on slow networks).
 - Voice pipeline: browser MediaRecorder -> server fn transcription; answers and live speech via AI Gateway server fns in `src/lib/voice.functions.ts` (SDK calls only in `voice.server.ts`). Keeps keys server-side and works on browsers without built-in speech recognition.
 - One shared audio element (`src/lib/audio-player.ts`) unlocked on first tap, so phone browsers allow later async playback.
+- All spoken audio uses `speechPayload` in `src/lib/speech-style.ts`; on a rejected request, callers retry with the next (simpler) instruction because the voice model's safety filter has false positives.
+- Health answers carry an `urgency` level (none / see_doctor / emergency) parsed in `src/lib/health-answer.ts`; only `emergency` shows the 112/108 call buttons.
