@@ -1,12 +1,13 @@
 import {
   GatewayError,
+  RequestRejectedError,
   generateResponse,
   generateSpeech,
   transcribeAudio,
 } from "@lovable.dev/ai-gateway";
 import { HEALTH_ANSWER_SCHEMA, parseHealthAnswer, type HealthAnswer } from "./health-answer";
 import { LANGUAGES, type LangCode } from "./languages";
-import { speechPayload } from "./speech-style";
+import { SPEECH_ATTEMPTS, speechPayload } from "./speech-style";
 
 export type ServiceErrorKind = "network" | "busy" | "unknown";
 
@@ -101,7 +102,17 @@ export async function answerQuestion(question: string, lang: LangCode): Promise<
 }
 
 export async function synthesize(text: string, lang: LangCode) {
-  const audio = await generateSpeech(speechPayload(text, LANGUAGES[lang].speechLanguage));
+  const languageName = LANGUAGES[lang].speechLanguage;
+  let audio;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      audio = await generateSpeech(speechPayload(text, languageName, attempt));
+      break;
+    } catch (error) {
+      // The voice model's safety filter sometimes rejects a wording by mistake; try a simpler one.
+      if (!(error instanceof RequestRejectedError) || attempt + 1 >= SPEECH_ATTEMPTS) throw error;
+    }
+  }
   const blob = await audio.blob();
   const base64 = Buffer.from(await blob.arrayBuffer()).toString("base64");
   return { base64, mime: audio.contentType || "audio/wav" };

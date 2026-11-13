@@ -4,7 +4,7 @@ import { generateSpeech, RateLimitError, RequestRejectedError } from "@lovable.d
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { LANGUAGES, LANG_ORDER, SPOKEN_PROMPT_KEYS, WELCOME_EN } from "../src/lib/languages";
-import { speechPayload } from "../src/lib/speech-style";
+import { SPEECH_ATTEMPTS, speechPayload } from "../src/lib/speech-style";
 
 const jobs: { lang: string; key: string; text: string; style: string }[] = [
   { lang: "en", key: "welcome", text: WELCOME_EN, style: LANGUAGES.en.speechLanguage },
@@ -30,14 +30,11 @@ async function run(job: (typeof jobs)[number]) {
   let rejected = 0;
   for (;;) {
     try {
-      audio = await generateSpeech(speechPayload(job.text, job.style));
+      audio = await generateSpeech(speechPayload(job.text, job.style, rejected));
       break;
     } catch (error) {
-      // The voice model occasionally rejects a request at random; retry a few times.
-      if (error instanceof RequestRejectedError && ++rejected < 6) {
-        await new Promise((r) => setTimeout(r, 3000));
-        continue;
-      }
+      // The voice model's safety filter sometimes rejects a wording by mistake; try the next one.
+      if (error instanceof RequestRejectedError && ++rejected < SPEECH_ATTEMPTS * 2) continue;
       if (!(error instanceof RateLimitError)) throw error;
       const waitMs = error.retryAfter ?? 30000;
       console.log(`rate limited, waiting ${Math.round(waitMs / 1000)}s`);
