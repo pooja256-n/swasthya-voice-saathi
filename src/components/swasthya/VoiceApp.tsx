@@ -25,7 +25,7 @@ import {
 } from "@/lib/languages";
 import { isEmptyTranscript } from "@/lib/recording";
 import { askHealthQuestion, speakText, transcribeSpeech } from "@/lib/voice.functions";
-import { MicUnavailableError, blobToBase64, useVoiceRecorder } from "@/hooks/use-voice-recorder";
+import { blobToBase64, useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import { BigButton, MicButton, SpeakingWave, ThinkingDots } from "./ui";
 
 type Step = "welcome" | "ask" | "listening" | "transcribing" | "confirm" | "thinking" | "answer" | "goodbye";
@@ -61,7 +61,12 @@ export function VoiceApp() {
   const askFn = useServerFn(askHealthQuestion);
   const speakFn = useServerFn(speakText);
 
-  useEffect(() => getPlayer().onSpeakingChange(setSpeaking), []);
+  useEffect(() => {
+    const off = getPlayer().onSpeakingChange(setSpeaking);
+    return () => {
+      off();
+    };
+  }, []);
 
   // Try to greet on open; phones usually block sound until the first tap, so the mic replays it.
   useEffect(() => {
@@ -133,7 +138,8 @@ export function VoiceApp() {
     try {
       rec = await recorder.record();
     } catch (error) {
-      showNotice(l, error instanceof MicUnavailableError ? "micError" : "micError");
+      void error;
+      showNotice(l, "micError");
       return;
     }
 
