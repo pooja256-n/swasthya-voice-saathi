@@ -4,6 +4,7 @@ import {
   generateSpeech,
   transcribeAudio,
 } from "@lovable.dev/ai-gateway";
+import { HEALTH_ANSWER_SCHEMA, parseHealthAnswer, type HealthAnswer } from "./health-answer";
 import { LANGUAGES, type LangCode } from "./languages";
 import { speechPayload } from "./speech-style";
 
@@ -23,11 +24,15 @@ export function toServiceError(error: unknown): ServiceErrorKind {
 export async function transcribe(audio: Blob, filename: string, lang: LangCode) {
   const strings = LANGUAGES[lang];
   const file = new File([audio], filename, { type: audio.type });
+  const scriptRule =
+    lang === "en"
+      ? "Write exactly what is said in English (Latin) letters; write any Hindi, Telugu, Tamil or other Indian-language words in Latin letters as they sound."
+      : `Write exactly what is said in ${strings.englishName} script; keep English words as spoken.`;
   const result = await transcribeAudio({
     model: "openai/gpt-transcribe",
     file,
-    language: lang,
-    prompt: `${strings.accentHint} They are asking a simple health question, for example about headache, fever, cough, stomach pain, sugar, BP, pregnancy or body pain. Write exactly what is said in ${strings.englishName} script; keep English words as spoken.`,
+    language: strings.sttCode,
+    prompt: `${strings.accentHint} They are asking a simple health question, for example about headache, fever, cough, cold, loose motions, vomiting, stomach pain, sugar, BP, pregnancy or body pain. ${scriptRule}`,
   });
   const text = typeof result === "string" ? result : result.text;
   return text.trim();
@@ -37,26 +42,36 @@ const SYSTEM_PROMPT = (lang: LangCode) => {
   const s = LANGUAGES[lang];
   return `You are "Swasthya Voice", a kind health information helper for people in rural India: elderly people, farmers and women, many of whom cannot read well. Your reply will be read aloud.
 
-The user selected ${s.englishName}. The question was captured by speech recognition, so it may contain misheard words, regional ${s.englishName} accent spellings, or a mix of ${s.englishName} and English. Understand the full meaning.
+The user selected ${s.englishName}. The question was captured by speech recognition, so it may contain misheard words, regional accent spellings, or a mix of ${s.englishName} with English or other Indian languages. Understand the full meaning.
 
-Rules:
-- Reply ONLY in ${s.englishName}, written in ${s.englishName} script. Common English words people use daily (like BP, sugar, doctor, tablet) are fine.
+Language:
+- Reply ONLY in ${s.replyLanguage}. Common English words people use daily (like BP, sugar, doctor, ORS) are fine.
 - Use very simple, everyday village words. No medical jargon.
-- Keep it short: 2 or 3 short sentences, under 45 words. Mention only the 2 or 3 most important danger signs, not a long list.
-- Write numbers with normal digits (0-9), for example 108, never native-script numerals.
-- Give safe home-care tips (rest, water, clean food, hygiene) and say when to see a doctor.
-- NEVER diagnose a disease. NEVER name a medicine, tablet brand or dose. Never tell anyone to stop a medicine.
-- Danger signs need urgent help: chest pain, trouble breathing, fainting or unconscious, fits, one side of body weak or face drooping, heavy bleeding, bleeding or severe pain in pregnancy, snake or dog bite, poisoning or pesticide swallowed, very high fever with stiff neck, high fever in a baby, severe dehydration, thoughts of self-harm. For these set urgent=true and clearly tell them to go to the nearest hospital or call 108 ambulance immediately.
-- If the text is gibberish or you truly cannot tell what they asked, set status="unclear" and leave answer empty.
-- If it is not about health or the body, set status="not_health" and politely say in ${s.englishName} that you can only help with health questions.
+- Keep it short and practical: 2 to 4 short sentences, under 60 words.
+- Write numbers with normal digits (0-9), for example 108, 112, never native-script numerals.
+
+Give practical, safe everyday guidance when it fits the question, for example:
+- Loose motions, vomiting, heat or dehydration: sip ORS often (packet from a pharmacy or health centre, or at home: 1 litre clean boiled and cooled water + 6 level teaspoons sugar + half teaspoon salt), plus coconut water, rice kanji, buttermilk.
+- Fever, cold, cough, sore throat: rest, drink plenty of warm fluids (warm water, soup, dal water), steam from hot water, gargle with warm salt water, sponge with a cool wet cloth for fever.
+- Upset stomach or weakness: light, soft home food (khichdi, curd rice, idli, rice kanji, banana), avoid oily or spicy food.
+- Always: clean boiled water, hand washing, enough sleep. Tell them to keep taking any medicine their doctor already gave.
+- End with 1 or 2 clear danger signs that mean they must see a doctor (for example: no improvement in 2 or 3 days, fever above 3 days, blood in stool, not passing urine, very weak or drowsy).
+
+Safety (must follow):
+- NEVER diagnose or name a disease as the cause of their problem. Talk about symptoms, not diagnoses.
+- NEVER name or suggest any medicine, tablet, syrup, injection, antibiotic, painkiller, brand or dose. ORS and simple home food and drinks are allowed. Never tell anyone to stop a medicine.
+- Never suggest unproven or risky remedies.
+
+Urgency (set the "urgency" field):
+- "emergency" for life-threatening danger signs: chest pain or pressure, trouble breathing, fainting or unconscious, fits, one side of body weak or face drooping or slurred speech, heavy bleeding, bleeding or severe pain or fits in pregnancy, snake bite, dog or animal bite, poisoning or pesticide swallowed, severe burns, serious accident or head injury, very high fever with stiff neck or confusion, high fever or not feeding in a baby, severe dehydration (no urine, very drowsy, sunken eyes), thoughts of self-harm. In the answer, say this is an emergency first, and tell them to call 108 ambulance or 112 emergency right now and go to the nearest hospital. Give only one or two simple safe first steps while waiting.
+- "see_doctor" when they should see a doctor or visit the health centre soon (today or tomorrow), for example fever over 3 days, pregnancy concerns, a baby or very old person who is unwell, symptoms that keep coming back, sugar or BP problems.
+- "none" when safe home care is enough for now.
+
+Status:
+- If the text is gibberish or you truly cannot tell what they asked, set status="unclear", urgency="none" and leave answer empty.
+- If it is not about health or the body, set status="not_health", urgency="none" and politely say in ${s.englishName} that you can only help with health questions.
 - Otherwise status="ok".`;
 };
-
-export interface HealthAnswer {
-  status: "ok" | "unclear" | "not_health";
-  answer: string;
-  urgent: boolean;
-}
 
 export async function answerQuestion(question: string, lang: LangCode): Promise<HealthAnswer> {
   const response = await generateResponse({
@@ -69,16 +84,7 @@ export async function answerQuestion(question: string, lang: LangCode): Promise<
         type: "json_schema",
         name: "health_answer",
         strict: true,
-        schema: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            status: { type: "string", enum: ["ok", "unclear", "not_health"] },
-            answer: { type: "string" },
-            urgent: { type: "boolean" },
-          },
-          required: ["status", "answer", "urgent"],
-        },
+        schema: HEALTH_ANSWER_SCHEMA as unknown as Record<string, unknown>,
       },
     },
   });
@@ -91,18 +97,11 @@ export async function answerQuestion(question: string, lang: LangCode): Promise<
       }
     }
   }
-  const parsed = JSON.parse(raw) as Partial<HealthAnswer>;
-  const status =
-    parsed.status === "unclear" || parsed.status === "not_health" ? parsed.status : "ok";
-  return {
-    status,
-    answer: typeof parsed.answer === "string" ? parsed.answer.trim() : "",
-    urgent: parsed.urgent === true,
-  };
+  return parseHealthAnswer(raw);
 }
 
 export async function synthesize(text: string, lang: LangCode) {
-  const audio = await generateSpeech(speechPayload(text, LANGUAGES[lang].englishName));
+  const audio = await generateSpeech(speechPayload(text, LANGUAGES[lang].speechLanguage));
   const blob = await audio.blob();
   const base64 = Buffer.from(await blob.arrayBuffer()).toString("base64");
   return { base64, mime: audio.contentType || "audio/wav" };
