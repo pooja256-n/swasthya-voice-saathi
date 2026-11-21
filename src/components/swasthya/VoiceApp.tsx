@@ -24,14 +24,18 @@ import {
   LANG_ORDER,
   WELCOME_EN,
   type LangCode,
+  type LanguageStrings,
   type SpokenPromptKey,
 } from "@/lib/languages";
 import { isEmptyTranscript } from "@/lib/recording";
+import { commandForSpeech, languageForSpeech, navigationForCommand } from "@/lib/voice-commands";
 import { askHealthQuestion, speakText, transcribeSpeech } from "@/lib/voice.functions";
 import { blobToBase64, useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import { BigButton, MicButton, SpeakingWave, ThinkingDots } from "./ui";
 
-type Step = "welcome" | "ask" | "listening" | "transcribing" | "confirm" | "thinking" | "answer" | "goodbye";
+type Step = "welcome" | "ask" | "confirm" | "thinking" | "answer" | "goodbye";
+type Capture = "idle" | "listening" | "transcribing";
+type ListenPurpose = "language" | "question" | "command";
 type NoticeKind = "noise" | "unclear" | "noSpeech" | "micError" | "netError";
 
 interface Answer {
@@ -56,7 +60,14 @@ export function VoiceApp() {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [notice, setNotice] = useState<NoticeKind | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const [capture, setCapture] = useState<Capture>("idle");
   const recorder = useVoiceRecorder();
+
+  const flow = useRef(0);
+  const stepRef = useRef<Step>("welcome");
+  const langRef = useRef<LangCode | null>(null);
+  const questionRef = useRef("");
+  const answerRef = useRef<Answer | null>(null);
   const questionAudio = useRef<Promise<string | null> | null>(null);
   const answerAudio = useRef<Promise<string | null> | null>(null);
 
@@ -64,27 +75,53 @@ export function VoiceApp() {
   const askFn = useServerFn(askHealthQuestion);
   const speakFn = useServerFn(speakText);
 
+  const setCurrentStep = (next: Step) => {
+    stepRef.current = next;
+    setStep(next);
+  };
+  const setCurrentLang = (next: LangCode | null) => {
+    langRef.current = next;
+    setLang(next);
+  };
+  const setCurrentQuestion = (next: string) => {
+    questionRef.current = next;
+    setQuestion(next);
+  };
+  const setCurrentAnswer = (next: Answer | null) => {
+    answerRef.current = next;
+    setAnswer(next);
+  };
+  const restartFlow = () => {
+    flow.current += 1;
+    recorder.stop();
+    getPlayer().stop();
+    setCapture("idle");
+    return flow.current;
+  };
+
   useEffect(() => {
     const off = getPlayer().onSpeakingChange(setSpeaking);
+    const id = flow.current;
+    const timer = setTimeout(() => void guideWelcome(id), 400);
     return () => {
+      clearTimeout(timer);
+      flow.current += 1;
+      recorder.stop();
+      getPlayer().stop();
       off();
     };
-  }, []);
-
-  // Try to greet on open; phones usually block sound until the first tap, so the mic replays it.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      void getPlayer().sequence("en", [{ kind: "prompt", key: "welcome", text: WELCOME_EN }]);
-    }, 400);
-    return () => clearTimeout(t);
+    // The welcome tour is intentionally started once, when the app opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const say = useCallback(
     (l: LangCode, items: (SpokenPromptKey | SpeechItem)[]) =>
       getPlayer().sequence(
         l,
-        items.map((it) =>
-          typeof it === "string" ? { kind: "prompt" as const, key: it, text: LANGUAGES[l][it] } : it,
+        items.map((item) =>
+          typeof item === "string"
+            ? { kind: "prompt" as const, key: item, text: LANGUAGES[l][item] }
+            : item,
         ),
       ),
     [],
@@ -102,143 +139,297 @@ export function VoiceApp() {
     [speakFn],
   );
 
-  const showNotice = useCallback(
-    (l: LangCode, kind: NoticeKind) => {
-      setNotice(kind);
-      setStep("ask");
-      void say(l, [kind]);
-    },
-    [say],
-  );
-
-  const selectLanguage = (l: LangCode) => {
-    const player = getPlayer();
-    player.unlock();
-    setLang(l);
+  async function guideWelcome(id: number) {
+    setCurrentStep("welcome");
+    setCurrentLang(null);
+    setCurrentQuestion("");
+    setCurrentAnswer(null);
+    questionAudio.current = null;
+    answerAudio.current = null;
     setNotice(null);
-    setQuestion("");
-    setAnswer(null);
-    setStep("ask");
-    void player.preloadPrompts(l);
-    void say(l, ["selected", "askPrompt"]);
-  };
 
-  const listen = async () => {
-    if (!lang) return;
-    const l = lang;
-    const player = getPlayer();
-    player.unlock();
-    player.stop();
+    // The English welcome is followed by the same spoken choice in each native language.
+    for (const code of ["en", "te", "hi", "ta"] as const) {
+      if (id !== flow.current) return;
+      const items: (SpokenPromptKey | SpeechItem)[] =
+        code === "en"
+          ? [{ kind: "prompt", key: "welcome", text: WELCOME_EN }, "languagePrompt"]
+          : ["languagePrompt"];
+      await say(code, items);
+    }
+    if (id === flow.current) await captureVoice("language", null, id);
+  }
+
+  async function guideAsk(id: number, l: LangCode) {
+    if (id !== flow.current) return;
+    setCurrentStep("ask");
     setNotice(null);
+    await say(l, ["askPrompt"]);
+    if (id === flow.current) await captureVoice("question", l, id);
+  }
+
+  async function guideConfirm(id: number, l: LangCode) {
+    if (id !== flow.current || !questionRef.current) return;
+    setCurrentStep("confirm");
+    setNotice(null);
+    questionAudio.current ??= liveSpeech(questionRef.current, l);
+    await say(l, [
+      "understood",
+      { kind: "live", url: questionAudio.current, text: questionRef.current },
+      "isCorrect",
+      "confirmCommands",
+    ]);
+    if (id === flow.current) await captureVoice("command", l, id);
+  }
+
+  async function guideAnswer(id: number, l: LangCode) {
+    const currentAnswer = answerRef.current;
+    if (id !== flow.current || !currentAnswer) return;
+    setCurrentStep("answer");
+    setNotice(null);
+    answerAudio.current ??= liveSpeech(currentAnswer.text, l);
+    await say(l, [
+      { kind: "live", url: answerAudio.current, text: currentAnswer.text },
+      "anotherPrompt",
+    ]);
+    if (id === flow.current) await captureVoice("command", l, id);
+  }
+
+  async function guideCurrent(id: number, l: LangCode) {
+    if (stepRef.current === "welcome") await guideWelcome(id);
+    else if (stepRef.current === "ask") await guideAsk(id, l);
+    else if (stepRef.current === "confirm" || stepRef.current === "thinking") await guideConfirm(id, l);
+    else if (stepRef.current === "answer") await guideAnswer(id, l);
+    else await say(l, ["goodbye"]);
+  }
+
+  async function handleCaptureProblem(kind: NoticeKind, l: LangCode | null, id: number) {
+    if (id !== flow.current) return;
+    setCapture("idle");
+    setNotice(kind);
+    if (!l || stepRef.current === "welcome") {
+      setCurrentStep("welcome");
+      await say("en", [kind, "languagePrompt"]);
+      if (id === flow.current) await captureVoice("language", null, id);
+      return;
+    }
+    await say(l, [kind]);
+    if (id === flow.current) await guideCurrent(id, l);
+  }
+
+  async function captureVoice(purpose: ListenPurpose, l: LangCode | null, id: number) {
+    if (id !== flow.current) return;
+    getPlayer().stop();
+    setNotice(null);
+    setCapture("listening");
 
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      showNotice(l, "netError");
+      await handleCaptureProblem("netError", l, id);
       return;
     }
 
-    setStep("listening");
     let rec;
     try {
       rec = await recorder.record();
-    } catch (error) {
-      void error;
-      showNotice(l, "micError");
+    } catch {
+      if (id === flow.current) await handleCaptureProblem("micError", l, id);
       return;
     }
-
+    if (id !== flow.current) return;
     if (rec.verdict !== "ok") {
-      showNotice(l, rec.verdict);
+      await handleCaptureProblem(rec.verdict, l, id);
       return;
     }
 
-    setStep("transcribing");
+    setCapture("transcribing");
     let text = "";
     try {
       const audioBase64 = await blobToBase64(rec.blob);
-      const res = await transcribeFn({ data: { audioBase64, mime: rec.mime, lang: l } });
+      const res = await transcribeFn({ data: { audioBase64, mime: rec.mime, lang: l, mode: purpose } });
       if (!res.ok) {
-        showNotice(l, "netError");
+        await handleCaptureProblem("netError", l, id);
         return;
       }
       text = res.data.text;
     } catch {
-      showNotice(l, "netError");
+      if (id === flow.current) await handleCaptureProblem("netError", l, id);
       return;
     }
+    if (id !== flow.current) return;
+    setCapture("idle");
 
     if (isEmptyTranscript(text)) {
-      showNotice(l, "noise");
+      await handleCaptureProblem("noise", l, id);
       return;
     }
 
-    setQuestion(text);
-    setStep("confirm");
-    questionAudio.current = liveSpeech(text, l);
-    void say(l, ["understood", { kind: "live", url: questionAudio.current, text }, "isCorrect"]);
-  };
+    if (purpose === "language") {
+      const selected = languageForSpeech(text);
+      if (selected) {
+        await selectLanguage(selected);
+        return;
+      }
+      const command = commandForSpeech(text);
+      if (command === "exit") {
+        setCurrentLang("en");
+        await exit();
+      } else if (command === "repeat") {
+        await guideWelcome(id);
+      } else {
+        await handleCaptureProblem("unclear", null, id);
+      }
+      return;
+    }
 
-  const confirmYes = async () => {
-    if (!lang) return;
-    const l = lang;
+    if (purpose === "question") {
+      if (!l) return;
+      const command = commandForSpeech(text);
+      if (command === "back" || command === "repeat" || command === "exit") {
+        await performCommand(command, id, l);
+        return;
+      }
+      setCurrentQuestion(text);
+      questionAudio.current = liveSpeech(text, l);
+      await guideConfirm(id, l);
+      return;
+    }
+
+    if (l) await performCommand(commandForSpeech(text), id, l);
+  }
+
+  async function performCommand(command: ReturnType<typeof commandForSpeech>, id: number, l: LangCode) {
+    if (id !== flow.current) return;
+    const currentStep = stepRef.current === "thinking" ? "confirm" : stepRef.current;
+    const navigation = navigationForCommand(currentStep, command);
+
+    if (navigation === "submit") {
+      await confirmYes();
+      return;
+    }
+    if (navigation === "goodbye") {
+      await exit();
+      return;
+    }
+    if (navigation === "welcome") {
+      const next = restartFlow();
+      await guideWelcome(next);
+      return;
+    }
+    if (navigation === "ask") {
+      const next = restartFlow();
+      setCurrentQuestion("");
+      setCurrentAnswer(null);
+      questionAudio.current = null;
+      answerAudio.current = null;
+      await guideAsk(next, l);
+      return;
+    }
+    if (navigation === "confirm") {
+      const next = restartFlow();
+      await guideConfirm(next, l);
+      return;
+    }
+    if (navigation === "answer") {
+      const next = restartFlow();
+      await guideAnswer(next, l);
+      return;
+    }
+    if (navigation === "stay" && command !== "unknown") {
+      const next = restartFlow();
+      await guideCurrent(next, l);
+      return;
+    }
+
+    setNotice("unclear");
+    await say(l, ["unclear"]);
+    if (id === flow.current) await guideCurrent(id, l);
+  }
+
+  async function selectLanguage(l: LangCode) {
     getPlayer().unlock();
-    setStep("thinking");
+    const id = restartFlow();
+    setCurrentLang(l);
+    setNotice(null);
+    setCurrentQuestion("");
+    setCurrentAnswer(null);
+    questionAudio.current = null;
+    answerAudio.current = null;
+    void getPlayer().preloadPrompts(l);
+    await say(l, ["selected"]);
+    if (id === flow.current) await guideAsk(id, l);
+  }
+
+  async function confirmYes() {
+    const l = langRef.current;
+    const currentQuestion = questionRef.current;
+    if (!l || !currentQuestion) return;
+    getPlayer().unlock();
+    const id = restartFlow();
+    setCurrentStep("thinking");
+    setNotice(null);
     void say(l, ["thinking"]);
     try {
-      const res = await askFn({ data: { question, lang: l } });
+      const res = await askFn({ data: { question: currentQuestion, lang: l } });
+      if (id !== flow.current) return;
       if (!res.ok) {
-        showNotice(l, "netError");
+        await handleCaptureProblem("netError", l, id);
         return;
       }
       if (res.data.status === "unclear" || !res.data.answer) {
-        showNotice(l, "unclear");
+        await handleCaptureProblem("unclear", l, id);
         return;
       }
-      const a = { text: res.data.answer, urgency: res.data.urgency };
-      setAnswer(a);
-      setStep("answer");
-      answerAudio.current = liveSpeech(a.text, l);
-      void say(l, [{ kind: "live", url: answerAudio.current, text: a.text }, "anotherPrompt"]);
+      setCurrentAnswer({ text: res.data.answer, urgency: res.data.urgency });
+      answerAudio.current = null;
+      await guideAnswer(id, l);
     } catch {
-      showNotice(l, "netError");
+      if (id === flow.current) await handleCaptureProblem("netError", l, id);
     }
-  };
+  }
 
-  const replayAnswer = () => {
-    if (!lang || !answer || !answerAudio.current) return;
-    void say(lang, [{ kind: "live", url: answerAudio.current, text: answer.text }]);
-  };
-
-  const replayQuestion = () => {
-    if (!lang || !questionAudio.current) return;
-    void say(lang, [{ kind: "live", url: questionAudio.current, text: question }]);
-  };
-
-  const askAnother = () => {
-    if (!lang) return;
+  function askAnother() {
+    const l = langRef.current;
+    if (!l) return;
     getPlayer().unlock();
-    setQuestion("");
-    setAnswer(null);
-    setNotice(null);
-    setStep("ask");
-    void say(lang, ["askPrompt"]);
-  };
+    const id = restartFlow();
+    setCurrentQuestion("");
+    setCurrentAnswer(null);
+    questionAudio.current = null;
+    answerAudio.current = null;
+    void guideAsk(id, l);
+  }
 
-  const exit = () => {
-    if (!lang) return;
-    setStep("goodbye");
-    void say(lang, ["goodbye"]);
-  };
-
-  const backToLanguages = () => {
-    recorder.stop();
-    getPlayer().stop();
-    setStep("welcome");
+  async function exit() {
+    const l = langRef.current ?? "en";
+    restartFlow();
+    setCurrentStep("goodbye");
     setNotice(null);
-  };
+    await say(l, ["goodbye"]);
+  }
+
+  function backToLanguages() {
+    const id = restartFlow();
+    void guideWelcome(id);
+  }
+
+  function onMicPress() {
+    getPlayer().unlock();
+    if (capture === "listening") {
+      recorder.stop();
+      return;
+    }
+    const id = restartFlow();
+    const l = langRef.current;
+    if (stepRef.current === "welcome") void captureVoice("language", null, id);
+    else if (stepRef.current === "ask" && l) void captureVoice("question", l, id);
+    else if ((stepRef.current === "confirm" || stepRef.current === "answer") && l) {
+      void captureVoice("command", l, id);
+    }
+  }
 
   const t = lang ? LANGUAGES[lang] : null;
-  // English hints under each button; not needed when the app is already in English.
   const sub = (english: string) => (lang === "en" ? undefined : english);
+  const micState = capture === "listening" ? "listening" : capture === "transcribing" ? "busy" : "idle";
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-28 pt-5" lang={lang ?? "en"}>
@@ -262,32 +453,37 @@ export function VoiceApp() {
         )}
       </header>
 
-      {step === "welcome" && <Welcome onSelect={selectLanguage} />}
+      {step === "welcome" && (
+        <Welcome
+          capture={capture}
+          level={recorder.level}
+          notice={notice}
+          onMic={onMicPress}
+          onSelect={(l) => void selectLanguage(l)}
+        />
+      )}
 
-      {t && lang && (step === "ask" || step === "listening" || step === "transcribing") && (
+      {t && step === "ask" && (
         <section className="flex flex-1 flex-col items-center justify-center gap-8 py-6 text-center animate-rise">
-          <h1 className="text-3xl font-bold leading-snug">
-            {step === "listening" ? t.listening : step === "transcribing" ? t.processing : t.askTitle}
+          <h1 className="text-3xl font-bold leading-snug" role="status">
+            {capture === "listening" ? t.listening : capture === "transcribing" ? t.processing : t.askTitle}
           </h1>
-
-          {step === "transcribing" ? (
+          {capture === "transcribing" ? (
             <div className="flex size-52 items-center justify-center rounded-full bg-secondary">
               <ThinkingDots />
             </div>
           ) : (
             <MicButton
-              state={step === "listening" ? "listening" : "idle"}
+              state={micState}
               level={recorder.level}
-              onPress={step === "listening" ? recorder.stop : listen}
-              label={step === "listening" ? t.tapToStop : t.askTitle}
+              onPress={onMicPress}
+              label={capture === "listening" ? t.tapToStop : t.askTitle}
             />
           )}
-
           <p className="min-h-8 text-xl font-semibold text-muted-foreground">
-            {step === "listening" ? t.tapToStop : null}
+            {capture === "listening" ? t.tapToStop : t.voiceControl}
           </p>
-
-          {notice && step === "ask" && <Notice kind={notice} text={t[notice]} />}
+          {notice && <Notice kind={notice} text={t[notice]} />}
         </section>
       )}
 
@@ -296,23 +492,23 @@ export function VoiceApp() {
           <p className="text-center text-2xl font-bold text-muted-foreground">{t.understood}</p>
           <button
             type="button"
-            onClick={replayQuestion}
+            onClick={() => {
+              const id = restartFlow();
+              if (lang) void guideConfirm(id, lang);
+            }}
             className="flex w-full items-start gap-4 rounded-3xl border-2 border-border bg-card p-6 text-left shadow-soft"
+            aria-label={t.playAgain}
           >
             <Volume2 className="mt-1 size-8 shrink-0 text-primary" />
             <span className="text-2xl font-bold leading-relaxed">“{question}”</span>
           </button>
           <h1 className="text-center text-3xl font-extrabold">{t.isCorrect}</h1>
           <div className="flex flex-col gap-4">
-            <BigButton tone="yes" icon={<Check strokeWidth={3} />} label={t.yes} sublabel={sub("Yes")} onClick={confirmYes} />
-            <BigButton
-              tone="again"
-              icon={<Mic strokeWidth={2.5} />}
-              label={t.speakAgain}
-              sublabel={sub("Speak Again")}
-              onClick={listen}
-            />
+            <BigButton tone="yes" icon={<Check strokeWidth={3} />} label={t.yes} sublabel={sub("Yes")} onClick={() => void confirmYes()} />
+            <BigButton tone="again" icon={<Mic strokeWidth={2.5} />} label={t.speakAgain} sublabel={sub("Speak Again")} onClick={askAnother} />
           </div>
+          <CommandMic t={t} capture={capture} level={recorder.level} onPress={onMicPress} />
+          {notice && <Notice kind={notice} text={t[notice]} />}
         </section>
       )}
 
@@ -354,13 +550,14 @@ export function VoiceApp() {
           )}
 
           <div className="rounded-3xl border-2 border-border bg-card p-6 shadow-soft">
-            <p className="mb-3 text-lg font-bold text-muted-foreground">
-              {t.youAsked}: “{question}”
-            </p>
+            <p className="mb-3 text-lg font-bold text-muted-foreground">{t.youAsked}: “{question}”</p>
             <p className="text-2xl font-semibold leading-relaxed">{answer.text}</p>
             <button
               type="button"
-              onClick={replayAnswer}
+              onClick={() => {
+                const id = restartFlow();
+                if (lang) void guideAnswer(id, lang);
+              }}
               className="mt-5 flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl bg-secondary text-xl font-bold text-secondary-foreground"
             >
               <Volume2 className="size-7" /> {t.playAgain}
@@ -368,17 +565,12 @@ export function VoiceApp() {
           </div>
 
           <p className="px-2 text-center text-base text-muted-foreground">{t.disclaimer}</p>
-
           <div className="mt-auto flex flex-col gap-4">
-            <BigButton
-              tone="yes"
-              icon={<Mic strokeWidth={2.5} />}
-              label={t.askAnother}
-              sublabel={sub("Ask Another Question")}
-              onClick={askAnother}
-            />
-            <BigButton tone="neutral" size="md" icon={<LogOut />} label={t.exit} sublabel={sub("Exit")} onClick={exit} />
+            <BigButton tone="yes" icon={<Mic strokeWidth={2.5} />} label={t.askAnother} sublabel={sub("Ask Another Question")} onClick={askAnother} />
+            <BigButton tone="neutral" size="md" icon={<LogOut />} label={t.exit} sublabel={sub("Exit")} onClick={() => void exit()} />
           </div>
+          <CommandMic t={t} capture={capture} level={recorder.level} onPress={onMicPress} />
+          {notice && <Notice kind={notice} text={t[notice]} />}
         </section>
       )}
 
@@ -392,34 +584,78 @@ export function VoiceApp() {
         </section>
       )}
 
-      {speaking && t && step !== "welcome" && (
+      {speaking && (
         <button
           type="button"
           onClick={() => getPlayer().stop()}
-          className="fixed bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full bg-foreground px-5 py-3 text-lg font-bold text-background shadow-soft"
+          className="fixed bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full bg-foreground px-5 py-3 text-lg font-bold text-background shadow-soft"
         >
           <SpeakingWave />
-          {t.speaking}
-          <span className="rounded-full bg-background/20 px-3 py-0.5 text-base">{t.stop}</span>
+          {(t ?? LANGUAGES.en).speaking}
+          <span className="rounded-full bg-background/20 px-3 py-0.5 text-base">{(t ?? LANGUAGES.en).stop}</span>
         </button>
       )}
     </main>
   );
 }
 
-function Welcome({ onSelect }: { onSelect: (l: LangCode) => void }) {
-  const playWelcome = () => {
-    const p = getPlayer();
-    p.unlock();
-    void p.sequence("en", [{ kind: "prompt", key: "welcome", text: WELCOME_EN }]);
-  };
+function CommandMic({
+  t,
+  capture,
+  level,
+  onPress,
+}: {
+  t: LanguageStrings;
+  capture: Capture;
+  level: number;
+  onPress: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 text-center">
+      <MicButton
+        size="lg"
+        state={capture === "listening" ? "listening" : capture === "transcribing" ? "busy" : "idle"}
+        level={level}
+        onPress={onPress}
+        label={capture === "listening" ? t.tapToStop : t.voiceControl}
+      />
+      <p className="text-lg font-semibold text-muted-foreground" role="status">
+        {capture === "listening" ? t.listening : capture === "transcribing" ? t.processing : t.voiceControl}
+      </p>
+    </div>
+  );
+}
+
+function Welcome({
+  capture,
+  level,
+  notice,
+  onMic,
+  onSelect,
+}: {
+  capture: Capture;
+  level: number;
+  notice: NoticeKind | null;
+  onMic: () => void;
+  onSelect: (l: LangCode) => void;
+}) {
+  const t = LANGUAGES.en;
   return (
     <section className="flex flex-1 flex-col items-center gap-7 pt-8 text-center animate-rise" lang="en">
-      <MicButton state="idle" onPress={playWelcome} label="Hear welcome message" size="lg" />
+      <MicButton
+        state={capture === "listening" ? "listening" : capture === "transcribing" ? "busy" : "idle"}
+        level={level}
+        onPress={onMic}
+        label={capture === "listening" ? t.tapToStop : t.languagePrompt}
+        size="lg"
+      />
       <div className="space-y-2">
         <h1 className="text-3xl font-extrabold leading-tight">Welcome to Swasthya Voice</h1>
-        <p className="text-xl font-semibold text-muted-foreground">Please select your language.</p>
+        <p className="text-xl font-semibold text-muted-foreground" role="status">
+          {capture === "listening" ? t.listening : capture === "transcribing" ? t.processing : t.languagePrompt}
+        </p>
       </div>
+      {notice && <Notice kind={notice} text={t[notice]} />}
       <div className="flex w-full flex-col gap-4">
         {LANG_ORDER.map((code) => (
           <button
@@ -428,16 +664,11 @@ function Welcome({ onSelect }: { onSelect: (l: LangCode) => void }) {
             onClick={() => onSelect(code)}
             className="flex min-h-24 w-full items-center gap-5 rounded-3xl border-2 border-border bg-card px-5 text-left shadow-soft transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring"
           >
-            <span
-              lang={code}
-              className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary text-3xl font-extrabold text-primary-foreground"
-            >
+            <span lang={code} className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-primary text-3xl font-extrabold text-primary-foreground">
               {LANG_GLYPH[code]}
             </span>
             <span className="flex flex-col justify-center">
-              <span lang={code} className="text-3xl font-extrabold leading-normal">
-                {LANGUAGES[code].name}
-              </span>
+              <span lang={code} className="text-3xl font-extrabold leading-normal">{LANGUAGES[code].name}</span>
               {LANGUAGES[code].englishName !== LANGUAGES[code].name && (
                 <span className="text-lg font-semibold text-muted-foreground">{LANGUAGES[code].englishName}</span>
               )}

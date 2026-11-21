@@ -12,7 +12,8 @@ export const transcribeSpeech = createServerFn({ method: "POST" })
       .object({
         audioBase64: z.string().min(1).max(8_000_000),
         mime: z.string().max(100),
-        lang,
+        lang: lang.nullable(),
+        mode: z.enum(["language", "question", "command"]).default("question"),
       })
       .parse(data),
   )
@@ -21,7 +22,7 @@ export const transcribeSpeech = createServerFn({ method: "POST" })
       const bytes = Buffer.from(data.audioBase64, "base64");
       const baseMime = data.mime.split(";")[0] ?? "audio/webm";
       const ext = baseMime.includes("mp4") ? "mp4" : baseMime.includes("ogg") ? "ogg" : baseMime.includes("wav") ? "wav" : "webm";
-      const text = await transcribe(new Blob([bytes], { type: baseMime }), `question.${ext}`, data.lang);
+      const text = await transcribe(new Blob([bytes], { type: baseMime }), `voice.${ext}`, data.lang, data.mode);
       return { ok: true, data: { text } };
     } catch (error) {
       return { ok: false, error: toServiceError(error) };

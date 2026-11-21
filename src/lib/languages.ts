@@ -17,6 +17,7 @@ export interface LanguageStrings {
   bcp47: string;
   accentHint: string;
   selected: string;
+  languagePrompt: string;
   askPrompt: string;
   askTitle: string;
   listening: string;
@@ -24,6 +25,8 @@ export interface LanguageStrings {
   processing: string;
   understood: string;
   isCorrect: string;
+  confirmCommands: string;
+  voiceControl: string;
   yes: string;
   speakAgain: string;
   thinking: string;
@@ -53,9 +56,11 @@ export interface LanguageStrings {
 
 export const SPOKEN_PROMPT_KEYS = [
   "selected",
+  "languagePrompt",
   "askPrompt",
   "understood",
   "isCorrect",
+  "confirmCommands",
   "thinking",
   "anotherPrompt",
   "goodbye",
@@ -79,19 +84,22 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     accentHint:
       "The speaker talks Telugu with a Telangana or Andhra (Coastal / Rayalaseema) accent and may mix in English words.",
     selected: "మీరు తెలుగు ఎంచుకున్నారు.",
-    askPrompt: "మైక్ బటన్ నొక్కి, మీ ఆరోగ్య ప్రశ్న అడగండి.",
+    languagePrompt: "మీ భాష పేరు చెప్పండి: తెలుగు, హిందీ, తమిళ్, లేదా ఇంగ్లీష్.",
+    askPrompt: "నేను వింటున్నాను. మీ ఆరోగ్య ప్రశ్న చెప్పండి. మళ్ళీ వినడానికి రిపీట్ అనండి. భాష మార్చడానికి గో బ్యాక్ అనండి.",
     askTitle: "మైక్ నొక్కి మీ ఆరోగ్య ప్రశ్న చెప్పండి",
     listening: "వింటున్నాను...",
     tapToStop: "ఆపడానికి నొక్కండి",
     processing: "అర్థం చేసుకుంటున్నాను...",
     understood: "నేను అర్థం చేసుకున్నది ఇది.",
     isCorrect: "ఇది సరైనదేనా?",
+    confirmCommands: "సరైనదైతే యెస్ అనండి. మళ్ళీ చెప్పాలంటే నో అనండి. ప్రశ్న మళ్ళీ వినాలంటే రిపీట్ అనండి. వెనక్కి వెళ్ళాలంటే గో బ్యాక్ అనండి.",
+    voiceControl: "యెస్, నో, రిపీట్ లేదా గో బ్యాక్ అనండి. లేదా మైక్ నొక్కండి.",
     yes: "అవును",
     speakAgain: "మళ్ళీ చెప్పండి",
     thinking: "దయచేసి కొంచెం ఆగండి. సమాధానం వెతుకుతున్నాను.",
     askAnother: "ఇంకో ప్రశ్న అడగండి",
     exit: "ముగించండి",
-    anotherPrompt: "ఇంకో ప్రశ్న అడగాలనుకుంటున్నారా?",
+    anotherPrompt: "ఇంకో ప్రశ్న అడగాలంటే యెస్ అనండి. ముగించాలంటే నో అనండి. సమాధానం మళ్ళీ వినాలంటే రిపీట్ అనండి. వెనక్కి వెళ్ళాలంటే గో బ్యాక్ అనండి.",
     goodbye: "ధన్యవాదాలు. మీ ఆరోగ్యం జాగ్రత్తగా చూసుకోండి.",
     noise:
       "క్షమించండి, మీ మాట స్పష్టంగా వినిపించడం లేదు. దయచేసి నిశ్శబ్దంగా ఉన్న చోటుకి వెళ్ళి మళ్ళీ ప్రయత్నించండి.",
@@ -124,19 +132,22 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     accentHint:
       "The speaker talks Hindi with a regional Indian accent (for example Bihari, Rajasthani, Haryanvi, Bundeli, Awadhi, Marathi-influenced) and may mix in English words.",
     selected: "आपने हिन्दी चुनी है।",
-    askPrompt: "माइक बटन दबाइए और अपना सेहत का सवाल बोलिए।",
+    languagePrompt: "अपनी भाषा का नाम बोलिए: तेलुगु, हिन्दी, तमिल, या इंग्लिश।",
+    askPrompt: "मैं सुन रही हूँ। अपना सेहत का सवाल बोलिए। फिर से सुनने के लिए रिपीट बोलिए। भाषा बदलने के लिए गो बैक बोलिए।",
     askTitle: "माइक दबाकर अपना सेहत का सवाल बोलिए",
     listening: "सुन रही हूँ...",
     tapToStop: "रोकने के लिए दबाइए",
     processing: "समझ रही हूँ...",
     understood: "मैंने यह समझा।",
     isCorrect: "क्या यह सही है?",
+    confirmCommands: "सही हो तो यस बोलिए। फिर से बोलने के लिए नो बोलिए। सवाल फिर से सुनने के लिए रिपीट बोलिए। वापस जाने के लिए गो बैक बोलिए।",
+    voiceControl: "यस, नो, रिपीट या गो बैक बोलिए। या माइक दबाइए।",
     yes: "हाँ",
     speakAgain: "फिर से बोलिए",
     thinking: "कृपया थोड़ा रुकिए। मैं जवाब ढूंढ रही हूँ।",
     askAnother: "एक और सवाल पूछिए",
     exit: "बंद करें",
-    anotherPrompt: "क्या आप एक और सवाल पूछना चाहते हैं?",
+    anotherPrompt: "एक और सवाल पूछने के लिए यस बोलिए। बंद करने के लिए नो बोलिए। जवाब फिर से सुनने के लिए रिपीट बोलिए। वापस जाने के लिए गो बैक बोलिए।",
     goodbye: "धन्यवाद। अपनी सेहत का ध्यान रखिए।",
     noise:
       "माफ़ कीजिए, मुझे आपकी आवाज़ साफ़ सुनाई नहीं दे रही। कृपया किसी शांत जगह पर जाकर फिर से कोशिश कीजिए।",
@@ -168,19 +179,22 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     accentHint:
       "The speaker talks Tamil with a regional accent (for example Chennai, Kongu / Coimbatore, Madurai, Tirunelveli) and may mix in English words.",
     selected: "நீங்கள் தமிழைத் தேர்ந்தெடுத்துள்ளீர்கள்.",
-    askPrompt: "மைக் பொத்தானை அழுத்தி, உங்கள் உடல்நலக் கேள்வியைக் கேளுங்கள்.",
+    languagePrompt: "உங்கள் மொழியின் பெயரைச் சொல்லுங்கள்: தெலுங்கு, ஹிந்தி, தமிழ், அல்லது இங்கிலீஷ்.",
+    askPrompt: "நான் கேட்கிறேன். உங்கள் உடல்நலக் கேள்வியைச் சொல்லுங்கள். மீண்டும் கேட்க ரிபீட் என்று சொல்லுங்கள். மொழியை மாற்ற கோ பேக் என்று சொல்லுங்கள்.",
     askTitle: "மைக்கை அழுத்தி உங்கள் உடல்நலக் கேள்வியைச் சொல்லுங்கள்",
     listening: "கேட்கிறேன்...",
     tapToStop: "நிறுத்த அழுத்தவும்",
     processing: "புரிந்துகொள்கிறேன்...",
     understood: "நான் புரிந்துகொண்டது இதுதான்.",
     isCorrect: "இது சரியா?",
+    confirmCommands: "சரியாக இருந்தால் யெஸ் என்று சொல்லுங்கள். மீண்டும் பேச நோ என்று சொல்லுங்கள். கேள்வியை மீண்டும் கேட்க ரிபீட் என்று சொல்லுங்கள். பின்னால் செல்ல கோ பேக் என்று சொல்லுங்கள்.",
+    voiceControl: "யெஸ், நோ, ரிபீட் அல்லது கோ பேக் என்று சொல்லுங்கள். அல்லது மைக்கை அழுத்துங்கள்.",
     yes: "ஆம்",
     speakAgain: "மீண்டும் சொல்லுங்கள்",
     thinking: "கொஞ்சம் காத்திருங்கள். பதிலைத் தேடுகிறேன்.",
     askAnother: "இன்னொரு கேள்வி கேளுங்கள்",
     exit: "முடிக்கவும்",
-    anotherPrompt: "இன்னொரு கேள்வி கேட்க விரும்புகிறீர்களா?",
+    anotherPrompt: "இன்னொரு கேள்வி கேட்க யெஸ் என்று சொல்லுங்கள். முடிக்க நோ என்று சொல்லுங்கள். பதிலை மீண்டும் கேட்க ரிபீட் என்று சொல்லுங்கள். பின்னால் செல்ல கோ பேக் என்று சொல்லுங்கள்.",
     goodbye: "நன்றி. உங்கள் உடல்நலத்தைக் கவனித்துக் கொள்ளுங்கள்.",
     noise:
       "மன்னிக்கவும், உங்கள் குரல் தெளிவாகக் கேட்கவில்லை. அமைதியான இடத்திற்குச் சென்று மீண்டும் முயற்சிக்கவும்.",
@@ -213,19 +227,22 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     accentHint:
       "The speaker talks Indian English with a regional Indian accent and may freely mix in Hindi, Telugu, Tamil or other Indian-language words (for example Hinglish like 'mujhe fever hai since two days').",
     selected: "You have chosen English.",
-    askPrompt: "Tap the microphone button and ask your health question.",
+    languagePrompt: "Say your language: Telugu, Hindi, Tamil, or English.",
+    askPrompt: "I am listening. Say your health question. Say repeat to hear this again, or go back to change your language.",
     askTitle: "Tap the mic and say your health question",
     listening: "Listening...",
     tapToStop: "Tap to stop",
     processing: "Understanding...",
     understood: "This is what I understood.",
     isCorrect: "Is this correct?",
+    confirmCommands: "Say yes if it is correct, or no to speak again. Say repeat to hear your question, or go back.",
+    voiceControl: "Say yes, no, repeat, or go back. You can also tap the microphone.",
     yes: "Yes",
     speakAgain: "Speak again",
     thinking: "Please wait a moment. I am finding the answer.",
     askAnother: "Ask another question",
     exit: "Exit",
-    anotherPrompt: "Would you like to ask another question?",
+    anotherPrompt: "Say yes to ask another question, or no to exit. Say repeat to hear the answer again, or go back.",
     goodbye: "Thank you. Please take care of your health.",
     noise:
       "Sorry, I cannot hear you clearly. Please move to a quieter place and try again.",

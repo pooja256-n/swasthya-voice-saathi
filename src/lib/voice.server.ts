@@ -22,18 +22,38 @@ export function toServiceError(error: unknown): ServiceErrorKind {
   return "unknown";
 }
 
-export async function transcribe(audio: Blob, filename: string, lang: LangCode) {
-  const strings = LANGUAGES[lang];
+export type TranscriptionMode = "language" | "question" | "command";
+
+export async function transcribe(
+  audio: Blob,
+  filename: string,
+  lang: LangCode | null,
+  mode: TranscriptionMode = "question",
+) {
+  const strings = lang ? LANGUAGES[lang] : null;
   const file = new File([audio], filename, { type: audio.type });
   const scriptRule =
     lang === "en"
       ? "Write exactly what is said in English (Latin) letters; write any Hindi, Telugu, Tamil or other Indian-language words in Latin letters as they sound."
-      : `Write exactly what is said in ${strings.englishName} script; keep English words as spoken.`;
+      : strings
+        ? `Write exactly what is said in ${strings.englishName} script; keep English command words as spoken.`
+        : "Write the language name in English letters.";
+
+  let prompt: string;
+  if (mode === "language") {
+    prompt =
+      "The speaker is choosing one language by saying its name. The valid choices are Telugu, Hindi, Tamil and English. They may say the name in its own script, with an Indian regional accent, or say a short sentence such as 'I want Telugu'. Transcribe only what they say. Do not translate other speech into a language name.";
+  } else if (mode === "command") {
+    prompt = `${strings?.accentHint ?? "The speaker has an Indian accent."} They are giving a short voice command: yes, no, repeat, go back, exit, or an equivalent word in Telugu, Hindi or Tamil. They may also say speak again, listen again, change language, correct, wrong, okay, stop or close. Transcribe exactly what they say. ${scriptRule}`;
+  } else {
+    prompt = `${strings?.accentHint ?? "The speaker has an Indian accent."} They are asking a simple health question, for example about headache, fever, cough, cold, loose motions, vomiting, stomach pain, sugar, BP, pregnancy or body pain. ${scriptRule}`;
+  }
+
   const result = await transcribeAudio({
     model: "openai/gpt-transcribe",
     file,
-    language: strings.sttCode,
-    prompt: `${strings.accentHint} They are asking a simple health question, for example about headache, fever, cough, cold, loose motions, vomiting, stomach pain, sugar, BP, pregnancy or body pain. ${scriptRule}`,
+    ...(strings ? { language: strings.sttCode } : {}),
+    prompt,
   });
   const text = typeof result === "string" ? result : result.text;
   return text.trim();
