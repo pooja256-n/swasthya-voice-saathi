@@ -1,5 +1,12 @@
 import { useCallback, useRef, useState } from "react";
-import { classifyRecording, isSpeechFrame, noiseFloorOf, type RecordingVerdict } from "@/lib/recording";
+import {
+  MIN_SHORT_SPEECH_MS,
+  MIN_SPEECH_MS,
+  classifyRecording,
+  isSpeechFrame,
+  noiseFloorOf,
+  type RecordingVerdict,
+} from "@/lib/recording";
 
 export class MicUnavailableError extends Error {}
 
@@ -9,10 +16,16 @@ export interface RecordingResult {
   verdict: RecordingVerdict;
 }
 
+export interface RecordOptions {
+  /** Shorter silence/speech thresholds for quick answers like "1", "Yes", "No", "Telugu". */
+  shortAnswer?: boolean;
+}
+
 const FRAME_MS = 50;
 const SILENCE_AFTER_SPEECH_MS = 1800;
+const SHORT_SILENCE_AFTER_SPEECH_MS = 1300;
 const NO_SPEECH_TIMEOUT_MS = 7000;
-const MAX_RECORDING_MS = 25000;
+const MAX_RECORDING_MS = 22000;
 
 function pickMime(): string {
   const options = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
@@ -29,7 +42,10 @@ export function useVoiceRecorder() {
 
   const stop = useCallback(() => stopRef.current?.(), []);
 
-  const record = useCallback(async (): Promise<RecordingResult> => {
+  const record = useCallback(async (options?: RecordOptions): Promise<RecordingResult> => {
+    // Never allow two overlapping microphone sessions.
+    stopRef.current?.();
+
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       throw new MicUnavailableError("unsupported");
     }
@@ -61,6 +77,8 @@ export function useVoiceRecorder() {
     let speechMs = 0;
     let silenceMs = 0;
     let elapsed = 0;
+    const minSpeech = options?.shortAnswer ? MIN_SHORT_SPEECH_MS : MIN_SPEECH_MS;
+    const silenceCutoff = options?.shortAnswer ? SHORT_SILENCE_AFTER_SPEECH_MS : SILENCE_AFTER_SPEECH_MS;
 
     return new Promise<RecordingResult>((resolve) => {
       let finished = false;
@@ -80,7 +98,7 @@ export function useVoiceRecorder() {
         resolve({
           blob: new Blob(chunks, { type }),
           mime: type,
-          verdict: classifyRecording({ speechMs, noiseFloor: noiseFloorOf(samples) }),
+          verdict: classifyRecording({ speechMs, noiseFloor: noiseFloorOf(samples) }, minSpeech),
         });
       };
 
@@ -99,8 +117,8 @@ export function useVoiceRecorder() {
         } else {
           silenceMs += FRAME_MS;
         }
-        const hasSpoken = speechMs >= 300;
-        if (hasSpoken && silenceMs >= SILENCE_AFTER_SPEECH_MS) finish();
+        const hasSpoken = speechMs >= minSpeech;
+        if (hasSpoken && silenceMs >= silenceCutoff) finish();
         else if (!hasSpoken && elapsed >= NO_SPEECH_TIMEOUT_MS) finish();
         else if (elapsed >= MAX_RECORDING_MS) finish();
       }, FRAME_MS);

@@ -1,8 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { answerQuestion, synthesize, toServiceError, transcribe } from "./voice.server";
+import type { ConsultationStepResult, FinalGuidanceResult } from "./consultation";
+import {
+  answerQuestion,
+  generateSafeGuidance,
+  nextConsultationStep,
+  synthesize,
+  toServiceError,
+  transcribe,
+} from "./voice.server";
 
 const lang = z.enum(["te", "hi", "ta", "en"]);
+const turnSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  text: z.string().min(1).max(1500),
+});
 
 export type ServiceResult<T> = { ok: true; data: T } | { ok: false; error: "network" | "busy" | "unknown" };
 
@@ -39,6 +51,44 @@ export const askHealthQuestion = createServerFn({ method: "POST" })
       return { ok: true as const, data: result };
     } catch (error) {
       return { ok: false as const, error: toServiceError(error) };
+    }
+  });
+
+export const consultNextStep = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) =>
+    z
+      .object({
+        history: z.array(turnSchema).min(1).max(20),
+        lang,
+        isCorrection: z.boolean().default(false),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }): Promise<ServiceResult<ConsultationStepResult>> => {
+    try {
+      const result = await nextConsultationStep(data.history, data.lang, data.isCorrection);
+      return { ok: true, data: result };
+    } catch (error) {
+      return { ok: false, error: toServiceError(error) };
+    }
+  });
+
+export const getHealthGuidance = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) =>
+    z
+      .object({
+        history: z.array(turnSchema).min(1).max(20),
+        symptomSummary: z.string().min(1).max(1500),
+        lang,
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }): Promise<ServiceResult<FinalGuidanceResult>> => {
+    try {
+      const result = await generateSafeGuidance(data.history, data.symptomSummary, data.lang);
+      return { ok: true, data: result };
+    } catch (error) {
+      return { ok: false, error: toServiceError(error) };
     }
   });
 

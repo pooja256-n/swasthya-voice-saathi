@@ -4,16 +4,16 @@ import { VoiceApp } from "@/components/swasthya/VoiceApp";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Swasthya Voice — Health help by voice in Telugu, Hindi, Tamil, English" },
+      { title: "Swasthya Voice Saathi — Voice health assistant in Telugu, English and Tamil" },
       {
         name: "description",
         content:
-          "Tap the microphone and ask a health question in Telugu, Hindi, Tamil or English. Get short, practical spoken advice.",
+          "Fully voice-guided health assistant in Telugu, English and Tamil. Speak your symptoms, answer simple questions one at a time, and hear safe guidance.",
       },
-      { property: "og:title", content: "Swasthya Voice — Health help by voice" },
+      { property: "og:title", content: "Swasthya Voice Saathi — Voice health assistant" },
       {
         property: "og:description",
-        content: "Speak your health question in Telugu, Hindi, Tamil or English and hear a simple answer.",
+        content: "Voice-guided health support in Telugu, English and Tamil with clear spoken steps and emergency help.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

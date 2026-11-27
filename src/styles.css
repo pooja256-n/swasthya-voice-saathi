@@ -73,6 +73,12 @@
   --color-primary-glow: var(--primary-glow);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-confirm-yes: var(--confirm-yes);
+  --color-confirm-yes-foreground: var(--confirm-yes-foreground);
+  --color-confirm-no: var(--confirm-no);
+  --color-confirm-no-foreground: var(--confirm-no-foreground);
+  --color-option-highlight: var(--option-highlight);
+  --color-option-highlight-soft: var(--option-highlight-soft);
   --color-urgent: var(--urgent);
   --color-urgent-foreground: var(--urgent-foreground);
   --color-urgent-soft: var(--urgent-soft);
@@ -106,6 +112,12 @@
   --accent-foreground: oklch(0.28 0.06 60);
   --success: oklch(0.47 0.115 156);
   --success-foreground: oklch(0.985 0.012 90);
+  --confirm-yes: oklch(0.50 0.17 146);
+  --confirm-yes-foreground: oklch(0.99 0.005 145);
+  --confirm-no: oklch(0.53 0.22 27);
+  --confirm-no-foreground: oklch(0.99 0.005 27);
+  --option-highlight: oklch(0.53 0.22 27);
+  --option-highlight-soft: oklch(0.95 0.055 27);
   --destructive: oklch(0.53 0.19 30);
   --destructive-foreground: oklch(0.985 0.012 90);
   --urgent: oklch(0.52 0.19 29);

@@ -3,12 +3,23 @@
 import { generateSpeech, RateLimitError, RequestRejectedError } from "@lovable.dev/ai-gateway";
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { LANGUAGES, LANG_ORDER, SPOKEN_PROMPT_KEYS, WELCOME_EN } from "../src/lib/languages";
+import {
+  LANGUAGES,
+  LANG_ORDER,
+  SPOKEN_PROMPT_KEYS,
+  WELCOME_TOUR_KEYS,
+  WELCOME_TOUR_PROMPTS,
+} from "../src/lib/languages";
 import { SPEECH_ATTEMPTS, speechPayload } from "../src/lib/speech-style";
 
-const jobs: { lang: string; key: string; text: string; style: string }[] = [
-  { lang: "en", key: "welcome", text: WELCOME_EN, style: LANGUAGES.en.speechLanguage },
-];
+const jobs: { lang: string; key: string; text: string; style: string }[] = WELCOME_TOUR_KEYS.map(
+  (key) => ({
+    lang: "en",
+    key,
+    text: WELCOME_TOUR_PROMPTS[key],
+    style: LANGUAGES.en.speechLanguage,
+  }),
+);
 for (const lang of LANG_ORDER) {
   for (const key of SPOKEN_PROMPT_KEYS) {
     jobs.push({ lang, key, text: LANGUAGES[lang][key], style: LANGUAGES[lang].speechLanguage });

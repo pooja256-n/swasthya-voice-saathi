@@ -1,8 +1,15 @@
 // One shared audio element (so mobile browsers allow playback after the first tap),
 // a cache of prompt audio, and cancellable playback sequences.
-import { LANGUAGES, SPOKEN_PROMPT_KEYS, promptAudioUrl, type LangCode } from "./languages";
+import {
+  LANGUAGES,
+  SPOKEN_PROMPT_KEYS,
+  WELCOME_TOUR_KEYS,
+  promptAudioUrl,
+  type LangCode,
+} from "./languages";
 
 type Listener = (speaking: boolean) => void;
+type BlockedListener = (blocked: boolean) => void;
 
 const SILENT_WAV =
   "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
@@ -12,8 +19,10 @@ class AudioPlayer {
   private cache = new Map<string, string>();
   private generation = 0;
   private listeners = new Set<Listener>();
+  private blockedListeners = new Set<BlockedListener>();
   private unlocked = false;
   private resolveCurrent: (() => void) | null = null;
+  private autoplayBlocked = false;
 
   private audio(): HTMLAudioElement {
     if (!this.el) {
@@ -28,17 +37,33 @@ class AudioPlayer {
     return () => this.listeners.delete(fn);
   }
 
+  onAutoplayBlockedChange(fn: BlockedListener) {
+    this.blockedListeners.add(fn);
+    return () => this.blockedListeners.delete(fn);
+  }
+
   private emit(speaking: boolean) {
     this.listeners.forEach((fn) => fn(speaking));
   }
 
+  private setBlocked(blocked: boolean) {
+    if (this.autoplayBlocked === blocked) return;
+    this.autoplayBlocked = blocked;
+    this.blockedListeners.forEach((fn) => fn(blocked));
+  }
+
   /** Call inside a tap handler so later (async) playback is allowed on phones. */
   unlock() {
+    this.setBlocked(false);
     if (this.unlocked) return;
     this.unlocked = true;
     const el = this.audio();
     el.src = SILENT_WAV;
     void el.play().catch(() => undefined);
+  }
+
+  async preloadWelcomeTour() {
+    await Promise.all(WELCOME_TOUR_KEYS.map((key) => this.resolve(promptAudioUrl("en", key)).catch(() => undefined)));
   }
 
   async preloadPrompts(lang: LangCode) {
@@ -69,21 +94,33 @@ class AudioPlayer {
     this.emit(false);
   }
 
-  private playUrl(src: string, gen: number): Promise<void> {
+  private playUrl(src: string, gen: number): Promise<boolean> {
     return new Promise((resolve) => {
-      if (gen !== this.generation) return resolve();
+      if (gen !== this.generation) return resolve(true);
       const el = this.audio();
-      const done = () => {
+      const done = (ok: boolean) => {
         el.onended = null;
         el.onerror = null;
         this.resolveCurrent = null;
-        resolve();
+        resolve(ok);
       };
-      this.resolveCurrent = done;
-      el.onended = done;
-      el.onerror = done;
+      this.resolveCurrent = () => done(true);
+      el.onended = () => done(true);
+      el.onerror = () => done(true);
       el.src = src;
-      el.play().catch(done);
+      el.play()
+        .then(() => {
+          this.setBlocked(false);
+        })
+        .catch((err: unknown) => {
+          const name = err instanceof Error ? err.name : "";
+          if (name === "NotAllowedError") {
+            this.setBlocked(true);
+            done(false);
+            return;
+          }
+          done(true);
+        });
     });
   }
 
@@ -108,12 +145,12 @@ class AudioPlayer {
    * Plays items in order. Each item is a prompt key (pre-recorded), or a promise of an audio URL
    * for live speech, with text for a device-voice fallback. Returns when finished or cancelled.
    */
-  async sequence(lang: LangCode, items: SpeechItem[]) {
+  async sequence(lang: LangCode, items: SpeechItem[]): Promise<{ blocked: boolean }> {
     this.stop();
     const gen = this.generation;
     this.emit(true);
     for (const item of items) {
-      if (gen !== this.generation) return;
+      if (gen !== this.generation) return { blocked: false };
       let src: string | null = null;
       try {
         if (item.kind === "prompt") src = await this.resolve(promptAudioUrl(lang, item.key));
@@ -121,11 +158,19 @@ class AudioPlayer {
       } catch {
         src = null;
       }
-      if (gen !== this.generation) return;
-      if (src) await this.playUrl(src, gen);
-      else await this.speakFallback(item.text, LANGUAGES[lang].bcp47, gen);
+      if (gen !== this.generation) return { blocked: false };
+      if (src) {
+        const ok = await this.playUrl(src, gen);
+        if (!ok) {
+          if (gen === this.generation) this.emit(false);
+          return { blocked: true };
+        }
+      } else {
+        await this.speakFallback(item.text, LANGUAGES[lang].bcp47, gen);
+      }
     }
     if (gen === this.generation) this.emit(false);
+    return { blocked: false };
   }
 }
 

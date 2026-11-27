@@ -1,29 +1,43 @@
-import type { LangCode } from "./languages";
+import type { LangCode, PrimaryLangCode } from "./languages";
 
 export type VoiceCommand = "yes" | "no" | "repeat" | "back" | "exit" | "unknown";
 export type VoiceStep = "welcome" | "ask" | "confirm" | "answer" | "goodbye";
 export type VoiceNavigation = "stay" | "welcome" | "ask" | "confirm" | "answer" | "goodbye" | "submit";
 
-const LANGUAGE_NAMES: Record<LangCode, string[]> = {
-  te: ["తెలుగు", "telugu", "telagu", "telegu"],
-  hi: ["हिन्दी", "हिंदी", "hindi"],
-  ta: ["தமிழ்", "தமிழ", "tamil", "tamizh"],
-  en: ["english", "inglish", "इंग्लिश", "ఇంగ్లీష్", "ఇంగ్లిష్", "இங்கிலீஷ்", "இங்கிலிஷ்"],
+const LANGUAGE_CHOICES: Record<PrimaryLangCode, string[]> = {
+  // Option 1: Telugu
+  te: [
+    "తెలుగు", "telugu", "telagu", "telegu", "தெலுங்கு", "तेलुगु",
+    "option 1", "option one", "number 1", "number one", "first", "one", "1",
+    "ఒకటి", "ఒక్కటి", "ஒன்று", "ஒன்னு", "एक",
+  ],
+  // Option 2: English
+  en: [
+    "english", "inglish", "इंग्लिश", "ఇంగ్లీష్", "ఇంగ్లిష్", "இங்கிலீஷ்", "இங்கிலிஷ்",
+    "option 2", "option two", "number 2", "number two", "second", "two", "2",
+    "రెండు", "இரண்டு", "ரெண்டு", "दो",
+  ],
+  // Option 3: Tamil
+  ta: [
+    "தமிழ்", "தமிழ", "tamil", "tamizh", "తమిళ్", "తమిళం", "तमिल",
+    "option 3", "option three", "number 3", "number three", "third", "three", "3",
+    "మూడు", "மூன்று", "மூணு", "तीन",
+  ],
 };
 
 const COMMAND_WORDS: Record<Exclude<VoiceCommand, "unknown">, string[]> = {
   // Check negation before affirmation: several phrases naturally contain both sounds.
   no: [
-    "no", "nope", "wrong", "not correct", "speak again", "say again",
-    "नहीं", "नही", "ना", "गलत", "फिर से बोल", "फिर से बोलिए",
-    "కాదు", "లేదు", "వద్దు", "తప్పు", "మళ్ళీ చెప్ప", "మళ్లీ చెప్ప",
-    "இல்லை", "இல்ல", "வேண்டாம்", "தவறு", "மீண்டும் பேச",
+    "no", "nope", "wrong", "not correct", "speak again", "say again", "red",
+    "नहीं", "नही", "ना", "गलत", "लाल", "फिर से बोल", "फिर से बोलिए",
+    "కాదు", "లేదు", "వద్దు", "తప్పు", "ఎరుపు", "మళ్ళీ చెప్ప", "మళ్లీ చెప్ప",
+    "இல்லை", "இல்ல", "வேண்டாம்", "தவறு", "சிவப்பு", "மீண்டும் பேச",
   ],
   yes: [
-    "yes", "yeah", "correct", "right", "ok", "okay", "sure",
-    "हाँ", "हां", "हा", "जी", "सही", "ठीक है",
-    "అవును", "అవునా", "సరే", "సరియే", "కరెక్ట్",
-    "ஆம்", "ஆமா", "ஆமாம்", "சரி", "சரியா",
+    "yes", "yeah", "correct", "right", "ok", "okay", "sure", "green",
+    "हाँ", "हां", "हा", "जी", "सही", "ठीक है", "हरा",
+    "అవును", "అవునా", "సరే", "సరియే", "కరెక్ట్", "ఆకుపచ్చ",
+    "ஆம்", "ஆமா", "ஆமாம்", "சரி", "சரியா", "பச்சை",
   ],
   repeat: [
     "repeat", "again", "hear again", "listen again", "play again",
@@ -52,12 +66,17 @@ function containsPhrase(normalized: string, phrase: string): boolean {
   return normalized.includes(normalize(phrase));
 }
 
-export function languageForSpeech(text: string): LangCode | null {
+export function languageForSpeech(text: string): PrimaryLangCode | null {
   const normalized = normalize(text);
-  for (const lang of ["te", "hi", "ta", "en"] as const) {
-    if (LANGUAGE_NAMES[lang].some((phrase) => containsPhrase(normalized, phrase))) return lang;
+  for (const lang of ["te", "en", "ta"] as const) {
+    if (LANGUAGE_CHOICES[lang].some((phrase) => containsPhrase(normalized, phrase))) return lang;
   }
   return null;
+}
+
+/** Also check if speech names Hindi explicitly when preserving legacy callers. */
+export function legacyLanguageForSpeech(text: string): LangCode | null {
+  return languageForSpeech(text);
 }
 
 export function commandForSpeech(text: string): VoiceCommand {

@@ -35,3 +35,4 @@ use the editor.
 - One shared audio element (`src/lib/audio-player.ts`) unlocked on first tap, so phone browsers allow later async playback.
 - All spoken audio uses `speechPayload` in `src/lib/speech-style.ts`; on a rejected request, callers retry with the next (simpler) instruction because the voice model's safety filter has false positives.
 - Health answers carry an `urgency` level (none / see_doctor / emergency) parsed in `src/lib/health-answer.ts`; only `emergency` shows the 112/108 call buttons.
+- Multi-turn symptom intake, summary confirmation, and final evidence-based guidance are structured in `src/lib/consultation.ts` and executed via server fns in `src/lib/voice.functions.ts`, enforcing strict medicine safety, medical honesty fallbacks, and immediate emergency interruption.

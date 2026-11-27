@@ -1,7 +1,17 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import { Mic, Square } from "lucide-react";
+import { Check, Ear, Mic, MicOff, RotateCcw, Volume2, VolumeX, WifiOff, X } from "lucide-react";
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+
+export type NoticeKind = "noise" | "unclear" | "noSpeech" | "micError" | "netError";
+
+const NOTICE_ICON: Record<NoticeKind, typeof Ear> = {
+  noise: VolumeX,
+  unclear: Ear,
+  noSpeech: Ear,
+  micError: MicOff,
+  netError: WifiOff,
+};
 
 const bigButton = cva(
   "flex w-full items-center gap-4 rounded-3xl px-6 text-left font-display font-bold transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring disabled:opacity-50",
@@ -9,12 +19,15 @@ const bigButton = cva(
     variants: {
       tone: {
         yes: "bg-success text-success-foreground shadow-soft",
+        confirmYes: "bg-confirm-yes text-confirm-yes-foreground shadow-soft",
+        confirmNo: "bg-confirm-no text-confirm-no-foreground shadow-soft",
         again: "bg-accent text-accent-foreground shadow-soft",
         neutral: "bg-card text-card-foreground border-2 border-border shadow-soft",
         quiet: "bg-secondary text-secondary-foreground",
         urgent: "bg-urgent text-urgent-foreground shadow-soft",
       },
       size: {
+        xl: "min-h-28 text-3xl",
         lg: "min-h-24 text-2xl",
         md: "min-h-16 text-xl",
       },
@@ -85,18 +98,122 @@ export function MicButton({ state, level = 0, onPress, label, size = "xl" }: Mic
         type="button"
         onClick={onPress}
         aria-label={label}
-        disabled={state === "busy"}
+        disabled={state !== "idle"}
         className={cn(
           "relative flex size-full items-center justify-center rounded-full text-primary-foreground shadow-mic transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-8 focus-visible:ring-ring/50 disabled:opacity-60",
-          state === "listening" ? "bg-mic-live" : "bg-mic",
+          state === "listening" ? "bg-mic-live disabled:opacity-100" : "bg-mic",
         )}
       >
-        {state === "listening" ? (
-          <Square className="size-16 fill-current" strokeWidth={1.5} />
-        ) : (
-          <Mic className={size === "xl" ? "size-24" : "size-20"} strokeWidth={2} />
-        )}
+        <Mic className={size === "xl" ? "size-24" : "size-20"} strokeWidth={2} />
       </button>
+    </div>
+  );
+}
+
+interface GreenRedButtonsProps {
+  yesLabel: string;
+  noLabel: string;
+  yesSublabel?: string | undefined;
+  noSublabel?: string | undefined;
+  onYes: () => void;
+  onNo: () => void;
+}
+
+export function GreenRedButtons({
+  yesLabel,
+  noLabel,
+  yesSublabel,
+  noSublabel,
+  onYes,
+  onNo,
+}: GreenRedButtonsProps) {
+  return (
+    <div className="grid w-full grid-cols-2 gap-4 animate-rise" data-testid="green-red-buttons">
+      <button
+        type="button"
+        data-testid="confirm-green-yes"
+        onClick={onYes}
+        className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-3xl bg-confirm-yes p-5 text-center font-display text-confirm-yes-foreground shadow-soft transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring"
+      >
+        <span className="flex size-16 items-center justify-center rounded-full bg-confirm-yes-foreground/20">
+          <Check className="size-11" strokeWidth={3.5} />
+        </span>
+        <span className="text-3xl font-extrabold leading-tight">{yesLabel}</span>
+        {yesSublabel ? (
+          <span className="text-base font-bold opacity-90" lang="en">
+            {yesSublabel}
+          </span>
+        ) : null}
+      </button>
+
+      <button
+        type="button"
+        data-testid="confirm-red-no"
+        onClick={onNo}
+        className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-3xl bg-confirm-no p-5 text-center font-display text-confirm-no-foreground shadow-soft transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring"
+      >
+        <span className="flex size-16 items-center justify-center rounded-full bg-confirm-no-foreground/20">
+          <X className="size-11" strokeWidth={3.5} />
+        </span>
+        <span className="text-3xl font-extrabold leading-tight">{noLabel}</span>
+        {noSublabel ? (
+          <span className="text-base font-bold opacity-90" lang="en">
+            {noSublabel}
+          </span>
+        ) : null}
+      </button>
+    </div>
+  );
+}
+
+export function RepeatButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-14 w-full items-center justify-center gap-3 rounded-2xl bg-secondary px-5 text-xl font-bold text-secondary-foreground transition-transform active:scale-[0.98]"
+    >
+      <Volume2 className="size-6 shrink-0" />
+      <span>{label}</span>
+    </button>
+  );
+}
+
+export function NoticeBanner({
+  kind,
+  text,
+  retryLabel,
+  onRetry,
+}: {
+  kind: NoticeKind;
+  text: string;
+  retryLabel?: string | undefined;
+  onRetry?: (() => void) | undefined;
+}) {
+  const Icon = NOTICE_ICON[kind];
+  const strong = kind === "netError" || kind === "micError";
+  return (
+    <div
+      role="alert"
+      className={cn(
+        "flex w-full flex-col gap-3 rounded-3xl p-5 text-left",
+        strong ? "bg-urgent-soft text-urgent" : "bg-notice text-notice-foreground",
+      )}
+    >
+      <div className="flex items-start gap-4">
+        <Icon className="mt-1 size-8 shrink-0" />
+        <p className="text-xl font-bold leading-snug">{text}</p>
+      </div>
+      {onRetry && retryLabel ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-card px-4 text-lg font-extrabold text-foreground shadow-soft"
+        >
+          <RotateCcw className="size-5" />
+          <span>{retryLabel}</span>
+        </button>
+      ) : null}
     </div>
   );
 }
