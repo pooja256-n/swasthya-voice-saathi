@@ -4,9 +4,17 @@ import { commandForSpeech, languageForSpeech, navigationForCommand } from "@/lib
 describe("spoken language selection", () => {
   it.each([
     ["తెలుగు", "te"],
-    ["हिन्दी", "hi"],
-    ["தமிழ்", "ta"],
+    ["1", "te"],
+    ["Option 1", "te"],
+    ["ఒకటి", "te"],
     ["English", "en"],
+    ["2", "en"],
+    ["Option 2", "en"],
+    ["రెండు", "en"],
+    ["தமிழ்", "ta"],
+    ["3", "ta"],
+    ["Option 3", "ta"],
+    ["மூன்று", "ta"],
     ["I want Telugu", "te"],
   ] as const)("recognises %s", (speech, lang) => {
     expect(languageForSpeech(speech)).toBe(lang);
@@ -20,13 +28,19 @@ describe("spoken language selection", () => {
 describe("voice commands", () => {
   it.each([
     ["Yes", "yes"],
+    ["Green", "yes"],
     ["అవును", "yes"],
+    ["ఆకుపచ్చ", "yes"],
     ["हाँ", "yes"],
     ["ஆம்", "yes"],
+    ["பச்சை", "yes"],
     ["No", "no"],
+    ["Red", "no"],
     ["కాదు", "no"],
+    ["ఎరుపు", "no"],
     ["नहीं", "no"],
     ["இல்லை", "no"],
+    ["சிவப்பு", "no"],
     ["Repeat", "repeat"],
     ["మళ్ళీ వినిపించు", "repeat"],
     ["फिर से सुनाओ", "repeat"],

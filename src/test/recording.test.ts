@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { classifyRecording, isEmptyTranscript, isSpeechFrame } from "@/lib/recording";
+import {
+  MIN_SHORT_SPEECH_MS,
+  classifyRecording,
+  isEmptyTranscript,
+  isSpeechFrame,
+} from "@/lib/recording";
 
 describe("recording rules", () => {
   it("treats a recording with almost no voice as 'no speech'", () => {
@@ -22,5 +27,13 @@ describe("recording rules", () => {
   it("flags an empty recognition result", () => {
     expect(isEmptyTranscript(" . ")).toBe(true);
     expect(isEmptyTranscript("నాకు తలనొప్పి")).toBe(false);
+  });
+
+  it("accepts single-digit option numbers 1, 2, 3 and short spoken answers", () => {
+    expect(isEmptyTranscript("1")).toBe(false);
+    expect(isEmptyTranscript("2")).toBe(false);
+    expect(isEmptyTranscript("3")).toBe(false);
+    expect(classifyRecording({ speechMs: 160, noiseFloor: 0.01 }, MIN_SHORT_SPEECH_MS)).toBe("ok");
+    expect(classifyRecording({ speechMs: 100, noiseFloor: 0.01 }, MIN_SHORT_SPEECH_MS)).toBe("noSpeech");
   });
 });

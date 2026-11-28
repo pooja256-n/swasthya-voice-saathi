@@ -126,17 +126,65 @@ class AudioPlayer {
 
   private speakFallback(text: string, bcp47: string, gen: number): Promise<void> {
     return new Promise((resolve) => {
-      if (gen !== this.generation || typeof window === "undefined" || !("speechSynthesis" in window)) return resolve();
+      if (gen !== this.generation) return resolve();
+      const visualBeat = (ms: number) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (this.resolveCurrent === finish) this.resolveCurrent = null;
+          resolve();
+        };
+        const timer = setTimeout(finish, ms);
+        this.resolveCurrent = finish;
+      };
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        visualBeat(750);
+        return;
+      }
       const voices = window.speechSynthesis.getVoices();
       const voice = voices.find((v) => v.lang.toLowerCase().startsWith(bcp47.slice(0, 2)));
-      if (!voice && voices.length > 0) return resolve();
+      if (!voice && voices.length > 0) {
+        visualBeat(750);
+        return;
+      }
+      let settled = false;
+      let started = false;
+      let startGuard: ReturnType<typeof setTimeout> | null = null;
+      let maxGuard: ReturnType<typeof setTimeout> | null = null;
+      let beatTimer: ReturnType<typeof setTimeout> | null = null;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (startGuard) clearTimeout(startGuard);
+        if (maxGuard) clearTimeout(maxGuard);
+        if (beatTimer) clearTimeout(beatTimer);
+        if (this.resolveCurrent === done) this.resolveCurrent = null;
+        resolve();
+      };
       const u = new SpeechSynthesisUtterance(text);
       u.lang = bcp47;
       u.rate = 1;
       if (voice) u.voice = voice;
-      u.onend = () => resolve();
-      u.onerror = () => resolve();
-      this.resolveCurrent = resolve;
+      u.onstart = () => {
+        started = true;
+        if (startGuard) clearTimeout(startGuard);
+      };
+      u.onend = done;
+      u.onerror = () => {
+        if (started || gen !== this.generation) {
+          done();
+          return;
+        }
+        // Keep a brief visual beat so sequential highlights remain visible when TTS is unavailable.
+        beatTimer = setTimeout(done, 750);
+      };
+      this.resolveCurrent = done;
+      startGuard = setTimeout(() => {
+        if (!started) done();
+      }, 900);
+      maxGuard = setTimeout(done, Math.max(4000, text.length * 120));
       window.speechSynthesis.speak(u);
     });
   }
