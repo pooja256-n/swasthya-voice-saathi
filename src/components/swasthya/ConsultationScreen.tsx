@@ -1,6 +1,7 @@
-import { Volume2 } from "lucide-react";
+import { Brain, HeartPulse, Thermometer, Volume2, Wind } from "lucide-react";
 import type { LanguageStrings } from "@/lib/languages";
-import { MicButton, NoticeBanner, RepeatButton, ThinkingDots, type NoticeKind } from "./ui";
+import { SYMPTOM_KEYS, type SymptomKey } from "@/lib/free-consultation";
+import { BigButton, GreenRedButtons, MicButton, NoticeBanner, RepeatButton, ThinkingDots, type NoticeKind } from "./ui";
 import type { CaptureState } from "./WelcomeScreen";
 
 interface ConsultationScreenProps {
@@ -12,6 +13,7 @@ interface ConsultationScreenProps {
   notice: NoticeKind | null;
   onMic: () => void;
   onRepeat: () => void;
+  onTapAnswer: (answer: SymptomKey | "yes" | "no") => void;
 }
 
 export function ConsultationScreen({
@@ -23,6 +25,7 @@ export function ConsultationScreen({
   notice,
   onMic,
   onRepeat,
+  onTapAnswer,
 }: ConsultationScreenProps) {
   return (
     <section className="flex flex-1 flex-col items-center justify-center gap-6 py-6 text-center animate-rise">
@@ -67,11 +70,22 @@ export function ConsultationScreen({
       {notice && (
         <NoticeBanner
           kind={notice}
-          text={t[notice]}
+          text={notice === "micError" ? t.micError : t.voiceUnavailable}
           retryLabel={notice === "micError" || notice === "netError" ? t.tryAgain : undefined}
           onRetry={notice === "micError" || notice === "netError" ? onRepeat : undefined}
         />
       )}
+
+      <div className="grid w-full grid-cols-2 gap-3" data-testid="symptom-buttons">
+        {SYMPTOM_KEYS.map((key) => {
+          const Icon = { fever: Thermometer, cough: Wind, headache: Brain, stomachPain: HeartPulse }[key];
+          return <BigButton key={key} icon={<Icon />} label={t[key]} size="lg"
+            className="min-h-28 flex-col justify-center gap-2 px-3 text-center text-xl"
+            onClick={() => onTapAnswer(key)} />;
+        })}
+      </div>
+      <GreenRedButtons yesLabel={t.yes} noLabel={t.no}
+        onYes={() => onTapAnswer("yes")} onNo={() => onTapAnswer("no")} />
 
       <RepeatButton label={t.repeat} onClick={onRepeat} />
     </section>

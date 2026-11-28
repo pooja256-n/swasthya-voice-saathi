@@ -82,6 +82,17 @@ export interface LanguageStrings {
   stop: string;
   tapToStartVoice: string;
   listeningAutoHint: string;
+  fever: string;
+  cough: string;
+  headache: string;
+  stomachPain: string;
+  voiceUnavailable: string;
+  retryVoice: string;
+  dangerQuestion: string;
+  severeQuestion: string;
+  emergencyAdvice: string;
+  severeSummary: string;
+  noDangerSummary: string;
 }
 
 export const SPOKEN_PROMPT_KEYS = [
@@ -177,6 +188,17 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     stop: "ఆపండి",
     tapToStartVoice: "వాయిస్ మొదలుపెట్టడానికి నొక్కండి",
     listeningAutoHint: "మీరు మాట్లాడిన తర్వాత మైక్ దానంతట అదే ఆగుతుంది.",
+    fever: "జ్వరం",
+    cough: "దగ్గు",
+    headache: "తలనొప్పి",
+    stomachPain: "కడుపు నొప్పి",
+    voiceUnavailable: "మీ మాట వినడం సాధ్యం కాలేదు. కింద ఉన్న బటన్లు నొక్కి కొనసాగించండి.",
+    retryVoice: "మళ్ళీ ఒకసారి వినడానికి ప్రయత్నిస్తాను.",
+    dangerQuestion: "తీవ్రమైన ఛాతీ నొప్పి, శ్వాస తీసుకోవడంలో ఇబ్బంది, స్పృహ కోల్పోవడం, ఆగని రక్తస్రావం, లేదా అకస్మాత్తుగా ముఖం వాలిపోవడం, చేయి బలహీనత, మాట తడబడటం ఉన్నాయా?",
+    severeQuestion: "మీ లక్షణం తీవ్రంగా ఉందా లేదా ఎక్కువవుతోందా?",
+    emergencyAdvice: "వెంటనే అత్యవసర వైద్య సహాయం పొందండి. భారతదేశంలో 112 లేదా అందుబాటులో ఉంటే 108కి కాల్ చేయండి.",
+    severeSummary: "లక్షణం తీవ్రంగా ఉంది లేదా ఎక్కువవుతోంది.",
+    noDangerSummary: "చెప్పిన అత్యవసర లక్షణాలు లేవు; లక్షణం తీవ్రమవడం లేదు.",
   },
   hi: {
     name: "हिन्दी",
@@ -245,6 +267,17 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     stop: "रोकें",
     tapToStartVoice: "आवाज़ शुरू करने के लिए दबाइए",
     listeningAutoHint: "आपके बोलने के बाद माइक अपने आप बंद हो जाएगा।",
+    fever: "बुखार",
+    cough: "खाँसी",
+    headache: "सिरदर्द",
+    stomachPain: "पेट दर्द",
+    voiceUnavailable: "आपकी आवाज़ नहीं समझ पाई। नीचे के बटन दबाकर आगे बढ़िए।",
+    retryVoice: "मैं एक बार फिर सुनने की कोशिश करूँगी।",
+    dangerQuestion: "क्या तेज़ सीने का दर्द, साँस की परेशानी, बेहोशी, न रुकने वाला खून, या अचानक चेहरा टेढ़ा होना, हाथ की कमजोरी या बोलने में परेशानी है?",
+    severeQuestion: "क्या आपका लक्षण बहुत तेज़ है या बढ़ रहा है?",
+    emergencyAdvice: "तुरंत आपातकालीन चिकित्सा सहायता लीजिए। भारत में 112 या जहाँ उपलब्ध हो 108 पर कॉल कीजिए।",
+    severeSummary: "लक्षण तेज़ है या बढ़ रहा है।",
+    noDangerSummary: "बताए गए आपातकालीन संकेत नहीं हैं; लक्षण तेज़ नहीं हो रहा।",
   },
   ta: {
     name: "தமிழ்",
@@ -314,6 +347,17 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     stop: "நிறுத்து",
     tapToStartVoice: "குரல் வழிகாட்டியைத் தொடங்க அழுத்தவும்",
     listeningAutoHint: "நீங்கள் பேசிய பிறகு மைக் தானாகவே நிற்கும்.",
+    fever: "காய்ச்சல்",
+    cough: "இருமல்",
+    headache: "தலைவலி",
+    stomachPain: "வயிற்றுவலி",
+    voiceUnavailable: "உங்கள் குரலைப் புரிந்துகொள்ள முடியவில்லை. கீழே உள்ள பொத்தான்களை அழுத்தி தொடருங்கள்.",
+    retryVoice: "இன்னும் ஒரு முறை கேட்க முயற்சிக்கிறேன்.",
+    dangerQuestion: "கடுமையான நெஞ்சுவலி, மூச்சுத் திணறல், மயக்கம், நிற்காத இரத்தப்போக்கு, அல்லது திடீரென முகம் கோணுதல், கை பலவீனம், பேச்சு தடுமாற்றம் உள்ளதா?",
+    severeQuestion: "உங்கள் அறிகுறி கடுமையாக உள்ளதா அல்லது அதிகரிக்கிறதா?",
+    emergencyAdvice: "உடனே அவசர மருத்துவ உதவியைப் பெறுங்கள். இந்தியாவில் 112 அல்லது கிடைக்கும் இடங்களில் 108 ஐ அழையுங்கள்.",
+    severeSummary: "அறிகுறி கடுமையாக உள்ளது அல்லது அதிகரிக்கிறது.",
+    noDangerSummary: "கூறிய அவசர அறிகுறிகள் இல்லை; அறிகுறி கடுமையாகவில்லை.",
   },
   en: {
     name: "English",
@@ -382,6 +426,17 @@ export const LANGUAGES: Record<LangCode, LanguageStrings> = {
     stop: "Stop",
     tapToStartVoice: "Tap to start voice guide",
     listeningAutoHint: "Listening stops automatically after you finish speaking.",
+    fever: "Fever",
+    cough: "Cough",
+    headache: "Headache",
+    stomachPain: "Stomach pain",
+    voiceUnavailable: "I could not understand your speech. Tap the buttons below to continue.",
+    retryVoice: "I will try listening once more.",
+    dangerQuestion: "Do you have severe chest pain, trouble breathing, unconsciousness, bleeding that will not stop, or sudden face drooping, arm weakness or trouble speaking?",
+    severeQuestion: "Is your symptom severe or getting worse?",
+    emergencyAdvice: "Get emergency medical help immediately. In India, call 112 or 108 where available.",
+    severeSummary: "The symptom is severe or getting worse.",
+    noDangerSummary: "No listed emergency signs; the symptom is not severe or getting worse.",
   },
 };
 

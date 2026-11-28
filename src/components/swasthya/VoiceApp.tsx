@@ -1,7 +1,6 @@
-import { useServerFn } from "@tanstack/react-start";
 import { HeartPulse, Languages, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { base64ToObjectUrl, getPlayer, type SpeechItem } from "@/lib/audio-player";
+import { getPlayer, type SpeechItem } from "@/lib/audio-player";
 import type { ConversationTurn } from "@/lib/consultation";
 import {
   APP_NAME,
@@ -13,13 +12,8 @@ import {
 } from "@/lib/languages";
 import { isEmptyTranscript } from "@/lib/recording";
 import { commandForSpeech, languageForSpeech, navigationForCommand } from "@/lib/voice-commands";
-import {
-  consultNextStep,
-  getHealthGuidance,
-  speakText,
-  transcribeSpeech,
-} from "@/lib/voice.functions";
-import { blobToBase64, useVoiceRecorder } from "@/hooks/use-voice-recorder";
+import { BrowserSpeech, shouldRetryRecognition } from "@/lib/browser-speech";
+import { freeConsultationStep, type SymptomKey } from "@/lib/free-consultation";
 import { ConfirmScreen } from "./ConfirmScreen";
 import { ConsultationScreen } from "./ConsultationScreen";
 import { GuidanceScreen, type GuidanceView } from "./GuidanceScreen";
@@ -38,7 +32,6 @@ type Step =
 
 type ListenPurpose = "language" | "question" | "correction" | "command";
 
-const MAX_AUTO_RETRIES = 2;
 const ECHO_GUARD_MS = 180;
 
 export function VoiceApp() {
@@ -54,7 +47,8 @@ export function VoiceApp() {
   const [notice, setNotice] = useState<NoticeKind | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const [capture, setCapture] = useState<CaptureState>("idle");
-  const recorder = useVoiceRecorder();
+  const [recorder] = useState(() => new BrowserSpeech());
+  const tapMode = useRef(false);
 
   const flow = useRef(0);
   const stepRef = useRef<Step>("welcome");
@@ -67,11 +61,6 @@ export function VoiceApp() {
   const summaryAudio = useRef<Promise<string | null> | null>(null);
   const guidanceAudio = useRef<Promise<string | null> | null>(null);
   const retryCount = useRef(0);
-
-  const transcribeFn = useServerFn(transcribeSpeech);
-  const consultFn = useServerFn(consultNextStep);
-  const guidanceFn = useServerFn(getHealthGuidance);
-  const speakFn = useServerFn(speakText);
 
   const setCurrentStep = (next: Step) => {
     stepRef.current = next;
@@ -111,7 +100,6 @@ export function VoiceApp() {
     const player = getPlayer();
     const offSpeak = player.onSpeakingChange(setSpeaking);
     const offBlocked = player.onAutoplayBlockedChange(setAutoplayBlocked);
-    void player.preloadWelcomeTour();
     const id = flow.current;
     const timer = setTimeout(() => void guideWelcome(id), 300);
     return () => {
@@ -142,17 +130,8 @@ export function VoiceApp() {
     [recorder],
   );
 
-  const liveSpeech = useCallback(
-    async (text: string, l: LangCode): Promise<string | null> => {
-      try {
-        const res = await speakFn({ data: { text, lang: l } });
-        return res.ok ? base64ToObjectUrl(res.data.base64, res.data.mime) : null;
-      } catch {
-        return null;
-      }
-    },
-    [speakFn],
-  );
+  // Live replies are spoken by the shared browser TTS player, never a paid API.
+  const liveSpeech = (_text: string, _l: LangCode): Promise<string | null> => Promise.resolve(null);
 
   async function guideWelcome(id: number) {
     setCurrentStep("welcome");
@@ -206,7 +185,6 @@ export function VoiceApp() {
     setHighlightedLang(null);
     setConfirmButtonsVisible(false);
     setNotice(null);
-    void getPlayer().preloadPrompts(l);
 
     // Explain GREEN = YES and RED = NO before showing the two large buttons.
     await say(l, ["selectedAsk", "greenRedExplain"]);
@@ -320,33 +298,17 @@ export function VoiceApp() {
   async function handleCaptureProblem(kind: NoticeKind, l: LangCode | null, id: number) {
     if (id !== flow.current) return;
     setCapture("idle");
-    setNotice(kind);
-    const speakLang = l ?? "en";
-
-    // Never loop automatically on mic permission or internet failures; explain clearly and offer Try Again.
-    if (kind === "micError" || kind === "netError") {
-      await say(speakLang, [kind]);
-      return;
-    }
-
-    // Politely repeat and listen again, capped so the mic never loops endlessly on an unattended phone.
     retryCount.current += 1;
-    const shouldAutoRetry = retryCount.current <= MAX_AUTO_RETRIES;
-
-    if (!l || stepRef.current === "welcome") {
-      await say("en", [
-        kind,
-        { kind: "prompt", key: "whichLanguage", text: WELCOME_TOUR_PROMPTS.whichLanguage },
-      ]);
-      if (id === flow.current && shouldAutoRetry) await captureVoice("language", null, id);
+    if (shouldRetryRecognition(retryCount.current)) {
+      // No error yet: one polite retry, after speech finishes.
+      await say(l ?? "en", [{ kind: "live", url: Promise.resolve(null), text: LANGUAGES[l ?? "en"].retryVoice }]);
+      if (id === flow.current) await repeatCurrentStep(id, l);
       return;
     }
-
-    await say(l, [kind]);
-    if (id !== flow.current) return;
-    if (shouldAutoRetry) {
-      await repeatCurrentStep(id, l);
-    }
+    tapMode.current = true;
+    setNotice(kind);
+    setConfirmButtonsVisible(true);
+    await say(l ?? "en", [{ kind: "live", url: Promise.resolve(null), text: LANGUAGES[l ?? "en"].voiceUnavailable }]);
   }
 
   async function captureVoice(purpose: ListenPurpose, l: LangCode | null, id: number) {
@@ -359,42 +321,14 @@ export function VoiceApp() {
     setNotice(null);
     setCapture("listening");
 
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      await handleCaptureProblem("netError", l, id);
-      return;
-    }
-
-    const shortAnswer = purpose === "language" || purpose === "command";
-    let rec;
-    try {
-      rec = await recorder.record({ shortAnswer });
-    } catch {
-      if (id === flow.current) await handleCaptureProblem("micError", l, id);
-      return;
-    }
+    if (tapMode.current) { setCapture("idle"); return; }
+    const result = await recorder.record(l);
     if (id !== flow.current) return;
-    if (rec.verdict !== "ok") {
-      await handleCaptureProblem(rec.verdict, l, id);
+    if (result.error) {
+      await handleCaptureProblem(result.error, l, id);
       return;
     }
-
-    setCapture("transcribing");
-    let text = "";
-    try {
-      const audioBase64 = await blobToBase64(rec.blob);
-      const transcribeMode = purpose === "correction" ? "question" : purpose;
-      const res = await transcribeFn({
-        data: { audioBase64, mime: rec.mime, lang: l, mode: transcribeMode },
-      });
-      if (!res.ok) {
-        await handleCaptureProblem("netError", l, id);
-        return;
-      }
-      text = res.data.text;
-    } catch {
-      if (id === flow.current) await handleCaptureProblem("netError", l, id);
-      return;
-    }
+    const text = result.text;
     if (id !== flow.current) return;
     setCapture("idle");
 
@@ -463,7 +397,7 @@ export function VoiceApp() {
     void say(l, ["thinking"]);
 
     try {
-      const res = await consultFn({ data: { history: nextHistory, lang: l, isCorrection } });
+      const res = { ok: true, data: freeConsultationStep(nextHistory, l, isCorrection) };
       if (id !== flow.current) return;
       if (!res.ok) {
         await handleCaptureProblem("netError", l, id);
@@ -605,28 +539,14 @@ export function VoiceApp() {
     if (!l || !summary) return;
     getPlayer().unlock();
     const id = restartFlow();
-    setCurrentStep("thinking");
-    setNotice(null);
-    void say(l, ["thinking"]);
-    try {
-      const res = await guidanceFn({
-        data: { history: historyRef.current, symptomSummary: summary, lang: l },
-      });
-      if (id !== flow.current) return;
-      if (!res.ok) {
-        await handleCaptureProblem("netError", l, id);
-        return;
-      }
-      setGuidanceState({
-        text: res.data.guidance,
-        whenToSeeDoctor: res.data.whenToSeeDoctor,
-        urgency: res.data.urgency,
-        symptomSummary: summary,
-      });
-      await guideGuidance(id, l);
-    } catch {
-      if (id === flow.current) await handleCaptureProblem("netError", l, id);
-    }
+    // Without a clinical knowledge service, never invent diagnosis or treatment.
+    setGuidanceState({
+      text: LANGUAGES[l].uncertainGeneral,
+      whenToSeeDoctor: "",
+      urgency: "see_doctor",
+      symptomSummary: summary,
+    });
+    await guideGuidance(id, l);
   }
 
   async function rejectSymptoms() {
@@ -662,6 +582,7 @@ export function VoiceApp() {
   function onRepeatClick() {
     getPlayer().unlock();
     const id = restartFlow();
+    // Repeat the spoken question without forcing another mic session in tap mode.
     void repeatCurrentStep(id, langRef.current);
   }
 
@@ -669,6 +590,7 @@ export function VoiceApp() {
     getPlayer().unlock();
     // Never ask the user to stop manually; tapping mic only starts listening when idle.
     if (capture !== "idle") return;
+    tapMode.current = false;
     const id = restartFlow();
     const l = langRef.current;
     if (stepRef.current === "welcome") {
@@ -686,6 +608,20 @@ export function VoiceApp() {
       setConfirmButtonsVisible(true);
       void captureVoice("command", l, id);
     }
+  }
+
+  function onTapAnswer(answer: SymptomKey | "yes" | "no") {
+    const l = langRef.current;
+    if (!l) return;
+    getPlayer().unlock();
+    const id = restartFlow();
+    tapMode.current = true;
+    setNotice(null);
+    const text = LANGUAGES[l][answer];
+    if (answer !== "yes" && answer !== "no") {
+      historyRef.current = [{ role: "assistant", text: LANGUAGES[l].howCanIHelp }];
+    }
+    void handleHealthSpeech(text, l, stepRef.current === "correct_symptoms", id);
   }
 
   function onStopSpeaking() {
@@ -756,6 +692,7 @@ export function VoiceApp() {
         <ConsultationScreen
           t={t}
           promptText={currentPrompt || t.howCanIHelp}
+          onTapAnswer={onTapAnswer}
           lastUserSpeech={lastUserSpeech || undefined}
           capture={capture}
           level={recorder.level}

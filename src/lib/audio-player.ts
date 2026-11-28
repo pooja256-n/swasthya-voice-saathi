@@ -145,10 +145,6 @@ class AudioPlayer {
       }
       const voices = window.speechSynthesis.getVoices();
       const voice = voices.find((v) => v.lang.toLowerCase().startsWith(bcp47.slice(0, 2)));
-      if (!voice && voices.length > 0) {
-        visualBeat(750);
-        return;
-      }
       let settled = false;
       let started = false;
       let startGuard: ReturnType<typeof setTimeout> | null = null;
@@ -169,10 +165,12 @@ class AudioPlayer {
       if (voice) u.voice = voice;
       u.onstart = () => {
         started = true;
+        this.setBlocked(false);
         if (startGuard) clearTimeout(startGuard);
       };
       u.onend = done;
-      u.onerror = () => {
+      u.onerror = (event) => {
+        if (event.error === "not-allowed") this.setBlocked(true);
         if (started || gen !== this.generation) {
           done();
           return;
@@ -182,8 +180,12 @@ class AudioPlayer {
       };
       this.resolveCurrent = done;
       startGuard = setTimeout(() => {
-        if (!started) done();
-      }, 900);
+        if (!started) {
+          window.speechSynthesis.cancel();
+          this.setBlocked(true);
+          done();
+        }
+      }, 2500);
       maxGuard = setTimeout(done, Math.max(4000, text.length * 120));
       window.speechSynthesis.speak(u);
     });
@@ -199,22 +201,11 @@ class AudioPlayer {
     this.emit(true);
     for (const item of items) {
       if (gen !== this.generation) return { blocked: false };
-      let src: string | null = null;
-      try {
-        if (item.kind === "prompt") src = await this.resolve(promptAudioUrl(lang, item.key));
-        else src = await item.url;
-      } catch {
-        src = null;
-      }
-      if (gen !== this.generation) return { blocked: false };
-      if (src) {
-        const ok = await this.playUrl(src, gen);
-        if (!ok) {
-          if (gen === this.generation) this.emit(false);
-          return { blocked: true };
-        }
-      } else {
-        await this.speakFallback(item.text, LANGUAGES[lang].bcp47, gen);
+      // Device TTS reads current text directly: no downloads, keys or paid speech calls.
+      await this.speakFallback(item.text, LANGUAGES[lang].bcp47, gen);
+      if (this.autoplayBlocked) {
+        if (gen === this.generation) this.emit(false);
+        return { blocked: true };
       }
     }
     if (gen === this.generation) this.emit(false);

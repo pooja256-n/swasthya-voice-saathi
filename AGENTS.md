@@ -30,9 +30,8 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- All shown/spoken words live in `src/lib/languages.ts`; fixed spoken prompts are pre-recorded MP3s in `public/audio/<lang>/` — after changing a prompt's text, re-run `bun run scripts/generate-prompts.ts --force` so audio matches text (instant playback on slow networks).
-- Voice pipeline: browser MediaRecorder -> server fn transcription; answers and live speech via AI Gateway server fns in `src/lib/voice.functions.ts` (SDK calls only in `voice.server.ts`). Keeps keys server-side and works on browsers without built-in speech recognition.
-- One shared audio element (`src/lib/audio-player.ts`) unlocked on first tap, so phone browsers allow later async playback.
-- All spoken audio uses `speechPayload` in `src/lib/speech-style.ts`; on a rejected request, callers retry with the next (simpler) instruction because the voice model's safety filter has false positives.
+- All shown/spoken words live in `src/lib/languages.ts`; browser TTS reads current text directly so no paid prompt generation is needed.
+- The active voice flow uses bounded browser SpeechRecognition sessions and one retry in `src/lib/browser-speech.ts`, with tap fallback; no app server or paid API calls are made.
+- One cancellable browser TTS sequence in `src/lib/audio-player.ts` coordinates microphone and speech, so the app never listens while speaking.
 - Health answers carry an `urgency` level (none / see_doctor / emergency) parsed in `src/lib/health-answer.ts`; only `emergency` shows the 112/108 call buttons.
-- Multi-turn symptom intake, summary confirmation, and final evidence-based guidance are structured in `src/lib/consultation.ts` and executed via server fns in `src/lib/voice.functions.ts`, enforcing strict medicine safety, medical honesty fallbacks, and immediate emergency interruption.
+- The active consultation uses `src/lib/free-consultation.ts` for bounded common-symptom safety screening and summary confirmation; without reliable clinical information it returns honest uncertainty, never generated medical advice. Legacy server modules are not invoked by the app.
